@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 
+// sass 1.51 declares its types outside package "exports", so tsc cannot see them.
+// @ts-ignore
 import { compileString } from "sass";
 
 const coarseRules = (file: string) => {
@@ -12,14 +14,14 @@ const coarseRules = (file: string) => {
     // Load relative Sass modules through Node's file URLs in jsdom on Windows.
     importers: [
       {
-        canonicalize(specifier) {
+        canonicalize(specifier: string): URL | null {
           if (!specifier.startsWith(".")) {
             return null;
           }
           const moduleUrl = new URL(`${specifier}.scss`, sourceUrl.href);
           return existsSync(fileURLToPath(moduleUrl.href)) ? moduleUrl : null;
         },
-        load(moduleUrl) {
+        load(moduleUrl: URL) {
           return {
             contents: readFileSync(fileURLToPath(moduleUrl.href), "utf8"),
             syntax: "scss",

@@ -628,6 +628,12 @@ describe("contextMenu element", () => {
 });
 
 describe("context menu escape", () => {
+  // Tests above never unmount, and a menu left open by one of them keeps its
+  // document Escape listener, which would swallow the key before ours.
+  beforeEach(() => {
+    unmountComponent();
+  });
+
   it("closes the menu before clearing the selection", async () => {
     await render(<Excalidraw handleKeyboardGlobally={true} />);
     const rectangle = API.createElement({

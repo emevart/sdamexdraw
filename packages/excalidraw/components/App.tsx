@@ -2729,6 +2729,7 @@ class App extends React.Component<AppProps, AppState> {
                             // узнает о смене из setToolSettings
                             isHighlighterMode={isHighlighterMode}
                             isCollaborating={this.props.isCollaborating}
+                            toolbarConfig={this.props.toolbarConfig}
                             generateLinkForSelection={
                               this.props.generateLinkForSelection
                             }

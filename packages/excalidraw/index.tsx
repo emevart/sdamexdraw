@@ -82,6 +82,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
     renderTopRightUI,
     renderToolbarExtra,
     renderToolbarInsert,
+    toolbarConfig,
     langCode = defaultLang.code,
     viewModeEnabled,
     zenModeEnabled,
@@ -206,6 +207,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
           renderTopRightUI={renderTopRightUI}
           renderToolbarExtra={renderToolbarExtra}
           renderToolbarInsert={renderToolbarInsert}
+          toolbarConfig={toolbarConfig}
           langCode={langCode}
           viewModeEnabled={viewModeEnabled}
           zenModeEnabled={zenModeEnabled}

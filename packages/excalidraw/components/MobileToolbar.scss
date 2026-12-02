@@ -1,6 +1,54 @@
 @use "../css/variables.module" as *;
 
 .excalidraw {
+  .App-bottom-bar[data-toolbar-edge="top"] {
+    bottom: auto;
+    top: calc(var(--editor-container-padding) + 3rem);
+    margin-bottom: 0 !important;
+  }
+
+  .App-bottom-bar[data-toolbar-edge="left"] {
+    bottom: auto;
+    top: 50%;
+    left: var(--editor-container-padding);
+    right: auto;
+    width: auto;
+    max-width: none;
+    transform: translateY(-50%);
+    margin-bottom: 0 !important;
+  }
+
+  .App-bottom-bar[data-toolbar-edge="right"] {
+    bottom: auto;
+    top: 50%;
+    left: auto;
+    right: var(--editor-container-padding);
+    width: auto;
+    max-width: none;
+    transform: translateY(-50%);
+    margin-bottom: 0 !important;
+  }
+
+  .mobile-toolbar--vertical {
+    .mobile-toolbar__tools-row {
+      flex-direction: column;
+      padding: 4px 0;
+      overflow-x: visible;
+      overflow-y: auto;
+      max-height: calc(100vh - 8rem);
+    }
+
+    .mobile-toolbar-separator {
+      width: 24px;
+      height: 1px;
+      margin: 2px 0;
+    }
+
+    .mobile-toolbar-undo {
+      flex-direction: column;
+    }
+  }
+
   .mobile-toolbar {
     display: flex;
     flex-direction: column;

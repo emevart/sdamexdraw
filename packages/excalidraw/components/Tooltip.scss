@@ -2,31 +2,52 @@
 
 // container in body where the actual tooltip is appended to
 .excalidraw-tooltip {
-  --ui-font: Assistant, system-ui, BlinkMacSystemFont, -apple-system, Segoe UI,
-    Roboto, Helvetica, Arial, sans-serif;
+  --ui-font: "Golos Text", system-ui, BlinkMacSystemFont, -apple-system,
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   font-family: var(--ui-font);
   position: fixed;
   z-index: var(--zIndex-popup);
 
-  padding: 8px;
-  border-radius: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, var(--default-border-color, #e5e4e1));
   box-sizing: border-box;
   pointer-events: none;
   overflow-wrap: normal;
   word-break: normal;
 
-  background: #000;
+  background: var(--popover, var(--island-bg-color, #ffffff));
+  box-shadow: var(
+    --shadow-md,
+    0 4px 6px -1px rgb(0 0 0 / 0.08),
+    0 2px 4px -2px rgb(0 0 0 / 0.08)
+  );
 
-  line-height: 1.5;
+  line-height: 1.35;
   text-align: center;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
-  color: #fff;
+  color: var(--popover-foreground, var(--text-primary-color, #2b2926));
 
   display: none;
+  align-items: center;
+  gap: 6px;
 
   &.excalidraw-tooltip--visible {
-    display: block;
+    display: inline-flex;
+  }
+
+  .excalidraw-tooltip__kbd {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--muted, #f4f3f0);
+    color: var(--muted-foreground, #67645e);
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.4;
   }
 }
 

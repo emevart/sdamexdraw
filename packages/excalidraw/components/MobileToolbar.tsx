@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import clsx from "clsx";
 
 import { capitalizeString } from "@excalidraw/common";
@@ -41,7 +41,13 @@ import "./ToolIcon.scss";
 import "./MobileToolbar.scss";
 
 import type { ActionManager } from "../actions/manager";
-import type { AppClassProperties, AppState, ToolType } from "../types";
+import type {
+  AppClassProperties,
+  AppState,
+  ToolbarConfig,
+  ToolbarToolId,
+  ToolType,
+} from "../types";
 
 type MobileToolbarProps = {
   app: AppClassProperties;
@@ -49,6 +55,7 @@ type MobileToolbarProps = {
   onHandToolToggle: () => void;
   setAppState: React.Component<any, AppState>["setState"];
   renderAction: ActionManager["renderAction"];
+  toolbarConfig?: ToolbarConfig;
 };
 
 export const MobileToolbar = ({
@@ -57,6 +64,7 @@ export const MobileToolbar = ({
   onHandToolToggle,
   setAppState,
   renderAction,
+  toolbarConfig,
 }: MobileToolbarProps) => {
   const activeTool = app.state.activeTool;
   const [lastActiveShape, setLastActiveShape] = useState<string>("rectangle");
@@ -184,6 +192,217 @@ export const MobileToolbar = ({
       : extraToolsIcon
     : extraToolsIcon;
 
+  const slots: Partial<Record<ToolbarToolId, React.ReactNode>> = {
+    hand: (
+      <HandButton
+        key="hand"
+        checked={isHandToolActive(app.state)}
+        onChange={onHandToolToggle}
+        title={t("toolBar.hand")}
+        isMobile
+      />
+    ),
+    selection: (
+      <ToolButton
+        key="selection"
+        className={clsx({
+          active: activeTool.type === "selection",
+        })}
+        type="radio"
+        icon={SelectionIcon}
+        checked={activeTool.type === "selection"}
+        name="editor-current-shape"
+        title={capitalizeString(t("toolBar.selection"))}
+        aria-label={capitalizeString(t("toolBar.selection"))}
+        data-testid="toolbar-selection"
+        onChange={() => handleToolChange("selection")}
+      />
+    ),
+    freedraw: (
+      <ToolButton
+        key="freedraw"
+        className={clsx({ active: isFreedrawActive })}
+        type="radio"
+        icon={freedrawIcon}
+        checked={isFreedrawActive}
+        name="editor-current-shape"
+        title={capitalizeString(t("toolBar.freedraw"))}
+        aria-label={capitalizeString(t("toolBar.freedraw"))}
+        data-testid="toolbar-freedraw"
+        onChange={() =>
+          handleToolChange(isHighlighterMode ? "highlighter" : "freedraw")
+        }
+      />
+    ),
+    eraser: (
+      <ToolButton
+        key="eraser"
+        className={clsx({ active: activeTool.type === "eraser" })}
+        type="radio"
+        icon={EraserIcon}
+        checked={activeTool.type === "eraser"}
+        name="editor-current-shape"
+        title={capitalizeString(t("toolBar.eraser"))}
+        aria-label={capitalizeString(t("toolBar.eraser"))}
+        data-testid="toolbar-eraser"
+        onChange={() => handleToolChange("eraser")}
+      />
+    ),
+    shapes: (
+      <ToolButton
+        key="shapes"
+        className={clsx({ active: isShapeActive })}
+        type="radio"
+        icon={shapeIcon}
+        checked={isShapeActive}
+        name="editor-current-shape"
+        title={capitalizeString(t("toolBar.rectangle"))}
+        aria-label={capitalizeString(t("toolBar.rectangle"))}
+        data-testid="toolbar-rectangle"
+        onChange={() => handleToolChange(lastActiveShape)}
+      />
+    ),
+    linear: (
+      <ToolButton
+        key="linear"
+        className={clsx({ active: isLinearActive })}
+        type="radio"
+        icon={linearIcon}
+        checked={isLinearActive}
+        name="editor-current-shape"
+        title={capitalizeString(t("toolBar.line"))}
+        aria-label={capitalizeString(t("toolBar.line"))}
+        data-testid="toolbar-line"
+        onChange={() => handleToolChange(lastActiveLinear)}
+      />
+    ),
+    text: (
+      <ToolButton
+        key="text"
+        className={clsx({ active: activeTool.type === "text" })}
+        type="radio"
+        icon={TextIcon}
+        checked={activeTool.type === "text"}
+        name="editor-current-shape"
+        title={capitalizeString(t("toolBar.text"))}
+        aria-label={capitalizeString(t("toolBar.text"))}
+        data-testid="toolbar-text"
+        onChange={() => handleToolChange("text")}
+      />
+    ),
+    insert: app.props.renderToolbarInsert ? (
+      <React.Fragment key="insert">
+        {app.props.renderToolbarInsert(true, app.state)}
+      </React.Fragment>
+    ) : (
+      <ToolButton
+        key="insert"
+        className={clsx({ active: activeTool.type === "image" })}
+        type="radio"
+        icon={ImageIcon}
+        checked={activeTool.type === "image"}
+        name="editor-current-shape"
+        title={capitalizeString(t("toolBar.image"))}
+        aria-label={capitalizeString(t("toolBar.image"))}
+        data-testid="toolbar-image"
+        onChange={() => handleToolChange("image")}
+      />
+    ),
+    formula: app.props.renderToolbarExtra ? (
+      <React.Fragment key="formula">
+        {app.props.renderToolbarExtra(true, app.state)}
+      </React.Fragment>
+    ) : null,
+    extra: (
+      <DropdownMenu key="extra" open={isExtrasOpen}>
+        <DropdownMenu.Trigger
+          className={clsx(
+            "App-toolbar__extra-tools-trigger App-toolbar__extra-tools-trigger--mobile",
+            {
+              "App-toolbar__extra-tools-trigger--selected":
+                extraToolSelected || isExtrasOpen,
+            },
+          )}
+          onToggle={() => {
+            setIsExtrasOpen(!isExtrasOpen);
+            setAppState({ openMenu: null, openPopup: null });
+          }}
+          title={t("toolBar.extraTools")}
+          style={{
+            width: 36,
+            height: 36,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {extraIcon}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content
+          onClickOutside={() => setIsExtrasOpen(false)}
+          onSelect={() => setIsExtrasOpen(false)}
+          className="App-toolbar__extra-tools-dropdown"
+          side="top"
+          align="end"
+          sideOffset={8}
+        >
+          <DropdownMenu.Item
+            onSelect={() => app.setActiveTool({ type: "frame" })}
+            icon={frameToolIcon}
+            data-testid="toolbar-frame"
+            selected={frameToolSelected}
+          >
+            {t("toolBar.frame")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            onSelect={() => app.setActiveTool({ type: "embeddable" })}
+            icon={EmbedIcon}
+            data-testid="toolbar-embeddable"
+            selected={embeddableToolSelected}
+          >
+            {t("toolBar.embeddable")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            onSelect={() => app.setActiveTool({ type: "laser" })}
+            icon={laserPointerToolIcon}
+            data-testid="toolbar-laser"
+            selected={laserToolSelected}
+          >
+            {t("toolBar.laser")}
+          </DropdownMenu.Item>
+          {app.props.aiEnabled !== false && <TTDDialogTriggerTunnel.Out />}
+          {app.props.aiEnabled !== false && app.plugins.diagramToCode && (
+            <DropdownMenu.Item
+              onSelect={() => app.onMagicframeToolSelect()}
+              icon={MagicIcon}
+              data-testid="toolbar-magicframe"
+              badge={<DropdownMenu.Item.Badge>AI</DropdownMenu.Item.Badge>}
+            >
+              {t("toolBar.magicframe")}
+            </DropdownMenu.Item>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu>
+    ),
+  };
+
+  const defaultOrder: readonly ToolbarToolId[] = [
+    "hand",
+    "selection",
+    "freedraw",
+    "eraser",
+    "shapes",
+    "linear",
+    "text",
+    "insert",
+    "formula",
+    "extra",
+  ];
+  const toolOrder =
+    toolbarConfig?.tools && toolbarConfig.tools.length > 0
+      ? toolbarConfig.tools
+      : defaultOrder;
+
   return (
     <div className="mobile-toolbar">
       <MobileSettingsRow
@@ -195,185 +414,9 @@ export const MobileToolbar = ({
         setAppState={setAppState}
       />
       <div className="mobile-toolbar__tools-row">
-        {/* Hand */}
-        <HandButton
-          checked={isHandToolActive(app.state)}
-          onChange={onHandToolToggle}
-          title={t("toolBar.hand")}
-          isMobile
-        />
-
-        {/* Selection */}
-        <ToolButton
-          className={clsx({
-            active: activeTool.type === "selection",
-          })}
-          type="radio"
-          icon={SelectionIcon}
-          checked={activeTool.type === "selection"}
-          name="editor-current-shape"
-          title={capitalizeString(t("toolBar.selection"))}
-          aria-label={capitalizeString(t("toolBar.selection"))}
-          data-testid="toolbar-selection"
-          onChange={() => handleToolChange("selection")}
-        />
-
-        {/* Freedraw (pencil/highlighter — variants in settings row) */}
-        <ToolButton
-          className={clsx({ active: isFreedrawActive })}
-          type="radio"
-          icon={freedrawIcon}
-          checked={isFreedrawActive}
-          name="editor-current-shape"
-          title={capitalizeString(t("toolBar.freedraw"))}
-          aria-label={capitalizeString(t("toolBar.freedraw"))}
-          data-testid="toolbar-freedraw"
-          onChange={() =>
-            handleToolChange(isHighlighterMode ? "highlighter" : "freedraw")
-          }
-        />
-
-        {/* Eraser */}
-        <ToolButton
-          className={clsx({ active: activeTool.type === "eraser" })}
-          type="radio"
-          icon={EraserIcon}
-          checked={activeTool.type === "eraser"}
-          name="editor-current-shape"
-          title={capitalizeString(t("toolBar.eraser"))}
-          aria-label={capitalizeString(t("toolBar.eraser"))}
-          data-testid="toolbar-eraser"
-          onChange={() => handleToolChange("eraser")}
-        />
-
-        {/* Shape (category — variants in settings row) */}
-        <ToolButton
-          className={clsx({ active: isShapeActive })}
-          type="radio"
-          icon={shapeIcon}
-          checked={isShapeActive}
-          name="editor-current-shape"
-          title={capitalizeString(t("toolBar.rectangle"))}
-          aria-label={capitalizeString(t("toolBar.rectangle"))}
-          data-testid="toolbar-rectangle"
-          onChange={() => handleToolChange(lastActiveShape)}
-        />
-
-        {/* Line/Arrow (category — variants in settings row) */}
-        <ToolButton
-          className={clsx({ active: isLinearActive })}
-          type="radio"
-          icon={linearIcon}
-          checked={isLinearActive}
-          name="editor-current-shape"
-          title={capitalizeString(t("toolBar.line"))}
-          aria-label={capitalizeString(t("toolBar.line"))}
-          data-testid="toolbar-line"
-          onChange={() => handleToolChange(lastActiveLinear)}
-        />
-
-        {/* Text */}
-        <ToolButton
-          className={clsx({ active: activeTool.type === "text" })}
-          type="radio"
-          icon={TextIcon}
-          checked={activeTool.type === "text"}
-          name="editor-current-shape"
-          title={capitalizeString(t("toolBar.text"))}
-          aria-label={capitalizeString(t("toolBar.text"))}
-          data-testid="toolbar-text"
-          onChange={() => handleToolChange("text")}
-        />
-
-        {/* Image; sdamex: or the host's insert control in its place */}
-        {app.props.renderToolbarInsert ? (
-          app.props.renderToolbarInsert(true, app.state)
-        ) : (
-          <ToolButton
-            className={clsx({ active: activeTool.type === "image" })}
-            type="radio"
-            icon={ImageIcon}
-            checked={activeTool.type === "image"}
-            name="editor-current-shape"
-            title={capitalizeString(t("toolBar.image"))}
-            aria-label={capitalizeString(t("toolBar.image"))}
-            data-testid="toolbar-image"
-            onChange={() => handleToolChange("image")}
-          />
-        )}
-
-        {app.props.renderToolbarExtra?.(true, app.state)}
-
-        {/* Extras dropdown (frame, embed, laser); sdamex: no hardcoded "Generate" header, the TTD slot is empty without a trigger (#5069) */}
-        <DropdownMenu open={isExtrasOpen}>
-          <DropdownMenu.Trigger
-            className={clsx(
-              "App-toolbar__extra-tools-trigger App-toolbar__extra-tools-trigger--mobile",
-              {
-                "App-toolbar__extra-tools-trigger--selected":
-                  extraToolSelected || isExtrasOpen,
-              },
-            )}
-            onToggle={() => {
-              setIsExtrasOpen(!isExtrasOpen);
-              setAppState({ openMenu: null, openPopup: null });
-            }}
-            title={t("toolBar.extraTools")}
-            style={{
-              width: 36,
-              height: 36,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            {extraIcon}
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content
-            onClickOutside={() => setIsExtrasOpen(false)}
-            onSelect={() => setIsExtrasOpen(false)}
-            className="App-toolbar__extra-tools-dropdown"
-            side="top"
-            align="end"
-            sideOffset={8}
-          >
-            <DropdownMenu.Item
-              onSelect={() => app.setActiveTool({ type: "frame" })}
-              icon={frameToolIcon}
-              data-testid="toolbar-frame"
-              selected={frameToolSelected}
-            >
-              {t("toolBar.frame")}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              onSelect={() => app.setActiveTool({ type: "embeddable" })}
-              icon={EmbedIcon}
-              data-testid="toolbar-embeddable"
-              selected={embeddableToolSelected}
-            >
-              {t("toolBar.embeddable")}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              onSelect={() => app.setActiveTool({ type: "laser" })}
-              icon={laserPointerToolIcon}
-              data-testid="toolbar-laser"
-              selected={laserToolSelected}
-            >
-              {t("toolBar.laser")}
-            </DropdownMenu.Item>
-            {app.props.aiEnabled !== false && <TTDDialogTriggerTunnel.Out />}
-            {app.props.aiEnabled !== false && app.plugins.diagramToCode && (
-              <DropdownMenu.Item
-                onSelect={() => app.onMagicframeToolSelect()}
-                icon={MagicIcon}
-                data-testid="toolbar-magicframe"
-                badge={<DropdownMenu.Item.Badge>AI</DropdownMenu.Item.Badge>}
-              >
-                {t("toolBar.magicframe")}
-              </DropdownMenu.Item>
-            )}
-          </DropdownMenu.Content>
-        </DropdownMenu>
+        {toolbarConfig?.renderStart?.(true, app.state)}
+        {toolOrder.map((id) => slots[id] ?? null)}
+        {toolbarConfig?.renderEnd?.(true, app.state)}
       </div>
     </div>
   );

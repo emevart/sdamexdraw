@@ -4,10 +4,14 @@ import { t } from "../i18n";
 
 import { useExcalidrawContainer } from "./App";
 
+import type { ToolbarEdge } from "../types";
+
 export const Section: React.FC<{
   heading: "canvasActions" | "selectedShapeActions" | "shapes";
   children?: React.ReactNode | ((heading: React.ReactNode) => React.ReactNode);
   className?: string;
+  "data-toolbar-edge"?: ToolbarEdge;
+  "data-fork-toolbar-v2"?: "true";
 }> = ({ heading, children, ...props }) => {
   const { id } = useExcalidrawContainer();
   const header = (

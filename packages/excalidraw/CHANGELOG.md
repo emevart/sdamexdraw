@@ -11,6 +11,12 @@ The change should be grouped under one of the below section and must contain PR 
 Please add the latest change on the top under the correct section.
 -->
 
+## Unreleased
+
+### Fixes
+
+- Рукописный ввод (`emevart/billion-dollars#6066`): `actionFinalize` больше не заменяет последнюю точку штриха `freedraw` первой, когда конец оказывается в 8 экранных px от начала. Раньше при мелком письме на малом масштабе начало и конец букв «о», «а», «6», «9», «0» склеивались. Замыкание линий `line` (`polygon: true`) не менялось; осознанное замыкание штриха пера - жест удержания в `straighten.ts`. Тесты: `tests/freedrawFinalizeNoClose.test.tsx`.
+
 ## 0.30.16 (2026-11-27)
 
 ### Fixes

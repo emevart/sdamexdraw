@@ -145,11 +145,6 @@ const expectOnlySelected = (element: ExcalidrawElement) => {
 };
 
 const resetGestureState = () => {
-  // модульное состояние двойного тапа живёт между тестами: без сброса первый
-  // тап сценария засчитывается вторым тапом предыдущего
-  (
-    h.app.constructor as unknown as { resetTapTwice: () => void }
-  ).resetTapTwice();
   fireEvent.touchEnd(GlobalTestState.interactiveCanvas, {
     touches: [],
     changedTouches: [],

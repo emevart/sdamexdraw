@@ -653,9 +653,18 @@ export const useExcalidrawActionManager = () =>
  */
 export const useExcalidrawAPI = () => useContext(ExcalidrawAPIContext);
 
-let didTapTwice: boolean = false;
-let tappedTwiceTimer = 0;
-let firstTapPosition: { x: number; y: number } | null = null;
+type CanvasTouchTap = { touch: Touch; time: number; isStylus: boolean };
+
+const isSameTouchTap = (
+  start: Touch,
+  current: Pick<Touch, "identifier" | "clientX" | "clientY">,
+) =>
+  start.identifier === current.identifier &&
+  Math.hypot(
+    current.clientX - start.clientX,
+    current.clientY - start.clientY,
+  ) <= DRAGGING_THRESHOLD;
+
 // Two-finger double-tap for undo (like Procreate)
 // Track by touch.identifier so lift-order doesn't matter
 let twoFingerTouchStart: {
@@ -1059,6 +1068,8 @@ class App extends React.Component<AppProps, AppState> {
   /** current frame pointer cords */
   lastPointerMoveCoords: { x: number; y: number } | null = null;
   private lastCompletedCanvasClicks: { x: number; y: number }[] = [];
+  private touchTap: CanvasTouchTap | null = null;
+  private previousTouchTap: CanvasTouchTap | null = null;
   /** previous frame pointer coords */
   previousPointerMoveCoords: { x: number; y: number } | null = null;
   lastViewportPosition = { x: 0, y: 0 };
@@ -4380,17 +4391,14 @@ class App extends React.Component<AppProps, AppState> {
   }
 
   private onTouchCancel = (event: TouchEvent) => {
+    this.touchTap = null;
+    this.previousTouchTap = null;
     // #6907: прерванный системой жест не должен оставить снимок, иначе
     // следующий touchend (в том числе от Apple Pencil) откатит выделение.
     if (event.touches.length === 0) {
       App.clearTouchGestureSelection();
     }
   };
-
-  private static resetTapTwice() {
-    didTapTwice = false;
-    firstTapPosition = null;
-  }
 
   private onTouchStart = (event: TouchEvent) => {
     // fix for Apple Pencil Scribble (do not prevent for other devices)
@@ -4442,51 +4450,13 @@ class App extends React.Component<AppProps, AppState> {
       twoFingerTouchStart = null;
     }
 
-    if (!didTapTwice) {
-      didTapTwice = true;
-
-      if (event.touches.length === 1) {
-        firstTapPosition = {
-          x: event.touches[0].clientX,
-          y: event.touches[0].clientY,
-        };
-      }
-      clearTimeout(tappedTwiceTimer);
-      tappedTwiceTimer = window.setTimeout(
-        App.resetTapTwice,
-        TAP_TWICE_TIMEOUT,
-      );
-      return;
-    }
-
-    // insert text only if we tapped twice with a single finger at approximately the same position
-    // event.touches.length === 1 will also prevent inserting text when user's zooming
-    if (didTapTwice && event.touches.length === 1 && firstTapPosition) {
-      const touch = event.touches[0];
-      const distance = pointDistance(
-        pointFrom(touch.clientX, touch.clientY),
-        pointFrom(firstTapPosition.x, firstTapPosition.y),
-      );
-
-      // only create text if the second tap is within the threshold of the first tap
-      // this prevents accidental text creation during dragging/selection
-      if (distance <= DOUBLE_TAP_POSITION_THRESHOLD) {
-        // end lasso trail and deselect elements just in case
-        this.lassoTrail.endPath();
-        this.deselectElements();
-
-        this.handleCanvasDoubleClick({
-          clientX: touch.clientX,
-          clientY: touch.clientY,
-          type: "touch",
-          altKey: false,
-          ctrlKey: false,
-          metaKey: false,
-          shiftKey: false,
-        });
-      }
-      didTapTwice = false;
-      clearTimeout(tappedTwiceTimer);
+    const isStylus = directTouches.length === 0;
+    this.touchTap =
+      event.touches.length === 1 && (isStylus || activePenPointerIds.size === 0)
+        ? { touch: event.touches[0], time: Date.now(), isStylus }
+        : null;
+    if (!this.touchTap) {
+      this.previousTouchTap = null;
     }
   };
 
@@ -4554,7 +4524,51 @@ class App extends React.Component<AppProps, AppState> {
     if (event.touches.length < 2) {
       resetTouchGesture();
     }
+
+    this.handleTouchTapEnd(event);
   };
+
+  private handleTouchTapEnd(event: TouchEvent) {
+    const start = this.touchTap;
+    const previous = this.previousTouchTap;
+    this.touchTap = null;
+    this.previousTouchTap = null;
+
+    const touch = event.changedTouches[0];
+    const now = Date.now();
+    if (
+      !start ||
+      event.touches.length !== 0 ||
+      event.changedTouches.length !== 1 ||
+      now - start.time > TAP_TWICE_TIMEOUT ||
+      !isSameTouchTap(start.touch, touch)
+    ) {
+      return;
+    }
+
+    // Wait for the second release. Its touchstart can be the start of a drag
+    // on the selection, and a stylus contact cannot complete a finger tap.
+    if (
+      previous?.isStylus === start.isStylus &&
+      now - previous.time <= TAP_TWICE_TIMEOUT &&
+      Math.hypot(
+        touch.clientX - previous.touch.clientX,
+        touch.clientY - previous.touch.clientY,
+      ) <= DOUBLE_TAP_POSITION_THRESHOLD
+    ) {
+      this.handleCanvasDoubleClick({
+        clientX: touch.clientX,
+        clientY: touch.clientY,
+        type: "touch",
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+      });
+    } else {
+      this.previousTouchTap = { touch, time: now, isStylus: start.isStylus };
+    }
+  }
 
   // TODO: Cover with tests
   private async insertClipboardContent(
@@ -8734,6 +8748,14 @@ class App extends React.Component<AppProps, AppState> {
   // set touch moving for mobile context menu
   private handleTouchMove = (event: React.TouchEvent<HTMLCanvasElement>) => {
     invalidateContextMenu = true;
+    if (
+      this.touchTap &&
+      (event.touches.length !== 1 ||
+        !isSameTouchTap(this.touchTap.touch, event.touches[0]))
+    ) {
+      this.touchTap = null;
+      this.previousTouchTap = null;
+    }
     this.driveGestureFromTouches(event.nativeEvent);
   };
 
@@ -9022,6 +9044,10 @@ class App extends React.Component<AppProps, AppState> {
     }
   }
 
+  // One finger uses the active tool or moves the selection. In pen mode a
+  // finger pans unless the selection tool can move the selection.
+  // Two fingers pan and pinch-zoom the canvas. Elements stay in place.
+  // A long press opens the context menu. Pen input is tracked separately.
   private handleCanvasPointerDown = (
     event: React.PointerEvent<HTMLElement>,
   ) => {

@@ -11,6 +11,12 @@ The change should be grouped under one of the below section and must contain PR 
 Please add the latest change on the top under the correct section.
 -->
 
+## 0.30.21 (2026-12-02)
+
+### Fixes
+
+- Касания (`sdamex/billion-dollars#10089`, PR #37): фото можно перетащить пальцем сразу после выделения тапом, в том числе во фрейме и в группе. Состояние тапа хранится на экземпляре `App`, двойной тап подтверждается по отпусканию и сбрасывается при движении, удержании или втором касании.
+
 ## 0.30.20 (2026-12-02)
 
 ### Fixes

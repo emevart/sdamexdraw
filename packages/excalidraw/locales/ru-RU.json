@@ -29,6 +29,7 @@
     "background": "Фон",
     "changeBackground": "Изменить цвет фона",
     "fill": "Заливка",
+    "strokeOptions": "Настройки штриха",
     "strokeWidth": "Толщина штриха",
     "strokeStyle": "Стиль обводки",
     "strokeStyle_solid": "Сплошная",
@@ -186,6 +187,9 @@
     "tab": "Вкладка",
     "shapeSwitch": "Сменить форму",
     "preferences": "Настройки",
+    "boxSelectionMode": "Выделять при",
+    "boxSelectionContain": "Полном охвате",
+    "boxSelectionOverlap": "Пересечении",
     "preferences_toolLock": "Фиксация инструмента",
     "arrowBinding": "Привязка стрелок",
     "midpointSnapping": "Привязка к середине",
@@ -310,6 +314,8 @@
     "copyToSystemClipboardFailed": "Не удалось скопировать в буфер обмена."
   },
   "toolBar": {
+    "flatShapes": "Плоские",
+    "solidShapes": "Объёмные",
     "selection": "Выделение области",
     "lasso": "Выделение лассо",
     "image": "Вставить изображение",

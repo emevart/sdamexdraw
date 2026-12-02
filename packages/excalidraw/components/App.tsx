@@ -64,6 +64,7 @@ import {
   normalizeLink,
   toValidURL,
   getGridPoint,
+  getSizeFromPoints,
   getLineHeight,
   debounce,
   distance,
@@ -305,6 +306,7 @@ import type {
   SceneElementsMap,
   NonDeletedSceneElementsMap,
   ExcalidrawBindableElement,
+  PointerType,
   StrokeStyle,
 } from "@excalidraw/element/types";
 
@@ -319,6 +321,7 @@ import {
   isSolidPresetType,
   isWireframeGroup,
   getWireframeVertexAtPosition,
+  shouldShowLinearElementPoints,
 } from "../shapePresets";
 
 import {
@@ -8178,36 +8181,23 @@ class App extends React.Component<AppProps, AppState> {
       !this.state.selectedElementsAreBeingDragged &&
       this.state.activeTool.type === "selection"
     ) {
-      const wireframeGroupId = Object.keys(this.state.selectedGroupIds)[0];
-      if (wireframeGroupId) {
-        const allEls = this.scene.getNonDeletedElements();
-        if (isWireframeGroup(wireframeGroupId, allEls)) {
-          const hovered = getWireframeVertexAtPosition(
-            wireframeGroupId,
-            allEls,
-            this.scene.getNonDeletedElementsMap(),
-            scenePointerX,
-            scenePointerY,
-            this.state.zoom,
-          );
-          const hoveredId = hovered?.vertexId ?? null;
-          if (this.hoveredWireframeVertexId !== hoveredId) {
-            this.hoveredWireframeVertexId = hoveredId;
-            if (hoveredId) {
-              setCursor(this.interactiveCanvas, CURSOR_TYPE.MOVE);
-            } else {
-              resetCursor(this.interactiveCanvas);
-            }
-            this.scene.triggerUpdate();
-          }
-          // Vertex hover takes priority over resize handles — stop here
-          if (hoveredId) {
-            return;
-          }
+      const hoveredId =
+        this.getSelectedWireframeVertexAtPosition(
+          scenePointerX,
+          scenePointerY,
+          event.pointerType,
+        )?.vertexId ?? null;
+      if (this.hoveredWireframeVertexId !== hoveredId) {
+        this.hoveredWireframeVertexId = hoveredId;
+        if (hoveredId) {
+          setCursor(this.interactiveCanvas, CURSOR_TYPE.MOVE);
+        } else {
+          resetCursor(this.interactiveCanvas);
         }
-      } else if (this.hoveredWireframeVertexId) {
-        this.hoveredWireframeVertexId = null;
         this.scene.triggerUpdate();
+      }
+      if (hoveredId) {
+        return;
       }
     }
 
@@ -8512,19 +8502,21 @@ class App extends React.Component<AppProps, AppState> {
       !isOverScrollBar &&
       !this.state.selectedLinearElement?.isEditing
     ) {
-      // for linear elements, we'd like to prioritize point dragging over edge resizing
-      // therefore, we update and check hovered point index first
-      if (this.state.selectedLinearElement) {
+      // Visible points on lines take priority over edge resizing.
+      const linearEditor = this.state.selectedLinearElement;
+      const hasVisiblePoints =
+        linearEditor && shouldShowLinearElementPoints(selectedElements[0]);
+      if (hasVisiblePoints) {
         this.handleHoverSelectedLinearElement(
-          this.state.selectedLinearElement,
+          linearEditor,
           scenePointerX,
           scenePointerY,
         );
       }
 
       if (
-        (!this.state.selectedLinearElement ||
-          this.state.selectedLinearElement.hoverPointIndex === -1) &&
+        (!hasVisiblePoints ||
+          this.state.selectedLinearElement?.hoverPointIndex === -1) &&
         this.state.openDialog?.name !== "elementLinkSelector" &&
         !(selectedElements.length === 1 && isElbowArrow(selectedElements[0])) &&
         // HACK: Disable transform handles for linear elements on mobile until a
@@ -8563,25 +8555,20 @@ class App extends React.Component<AppProps, AppState> {
       !isOverScrollBar &&
       this.state.openDialog?.name !== "elementLinkSelector"
     ) {
-      // Skip resize cursor if hovering over a wireframe vertex
-      if (!this.hoveredWireframeVertexId) {
-        const transformHandleType = getTransformHandleTypeFromCoords(
-          getCommonBounds(selectedElements),
-          scenePointerX,
-          scenePointerY,
-          this.state.zoom,
-          event.pointerType,
-          this.editorInterface,
+      const transformHandleType = getTransformHandleTypeFromCoords(
+        getCommonBounds(selectedElements),
+        scenePointerX,
+        scenePointerY,
+        this.state.zoom,
+        event.pointerType,
+        this.editorInterface,
+      );
+      if (transformHandleType) {
+        setCursor(
+          this.interactiveCanvas,
+          getCursorForResizingElement({ transformHandleType }),
         );
-        if (transformHandleType) {
-          setCursor(
-            this.interactiveCanvas,
-            getCursorForResizingElement({
-              transformHandleType,
-            }),
-          );
-          return;
-        }
+        return;
       }
     }
 
@@ -10162,6 +10149,27 @@ class App extends React.Component<AppProps, AppState> {
     }
   };
 
+  private getSelectedWireframeVertexAtPosition(
+    x: number,
+    y: number,
+    pointerType: PointerType,
+    selectedElements = this.scene.getSelectedElements(this.state),
+    groupId = Object.keys(this.state.selectedGroupIds)[0],
+  ) {
+    return groupId
+      ? getWireframeVertexAtPosition(
+          groupId,
+          selectedElements,
+          this.scene.getNonDeletedElementsMap(),
+          x,
+          y,
+          this.state.zoom,
+          pointerType,
+          this.editorInterface,
+        )
+      : null;
+  }
+
   /**
    * @returns whether the pointer event has been completely handled
    */
@@ -10173,6 +10181,13 @@ class App extends React.Component<AppProps, AppState> {
       const elements = this.scene.getNonDeletedElements();
       const elementsMap = this.scene.getNonDeletedElementsMap();
       const selectedElements = this.scene.getSelectedElements(this.state);
+      const linearElementEditor = this.state.selectedLinearElement;
+      const hasVisiblePoints =
+        linearElementEditor &&
+        shouldShowLinearElementPoints(
+          elementsMap.get(linearElementEditor.elementId),
+          linearElementEditor.isEditing,
+        );
 
       if (
         selectedElements.length === 1 &&
@@ -10186,10 +10201,7 @@ class App extends React.Component<AppProps, AppState> {
           (this.editorInterface.userAgent.isMobileDevice ||
             selectedElements[0].points.length === 2)
         ) &&
-        !(
-          this.state.selectedLinearElement &&
-          this.state.selectedLinearElement.hoverPointIndex !== -1
-        )
+        (!hasVisiblePoints || linearElementEditor.hoverPointIndex === -1)
       ) {
         const elementWithTransformHandleType =
           getElementWithTransformHandleType(
@@ -10222,37 +10234,23 @@ class App extends React.Component<AppProps, AppState> {
               elementWithTransformHandleType.transformHandleType;
           }
         }
-      } else if (selectedElements.length > 1) {
-        // For wireframe groups, check if pointer is over a vertex first —
-        // vertex drag takes priority over resize handles
-        let skipResize = false;
-        const wfGroupId = Object.keys(this.state.selectedGroupIds)[0];
-        if (wfGroupId) {
-          const allEls = this.scene.getNonDeletedElements();
-          if (isWireframeGroup(wfGroupId, allEls)) {
-            const vtx = getWireframeVertexAtPosition(
-              wfGroupId,
-              allEls,
-              this.scene.getNonDeletedElementsMap(),
-              pointerDownState.origin.x,
-              pointerDownState.origin.y,
-              this.state.zoom,
-            );
-            if (vtx) {
-              skipResize = true;
-            }
-          }
-        }
-        if (!skipResize) {
-          pointerDownState.resize.handleType = getTransformHandleTypeFromCoords(
-            getCommonBounds(selectedElements),
-            pointerDownState.origin.x,
-            pointerDownState.origin.y,
-            this.state.zoom,
-            event.pointerType,
-            this.editorInterface,
-          );
-        }
+      } else if (
+        selectedElements.length > 1 &&
+        !this.getSelectedWireframeVertexAtPosition(
+          pointerDownState.origin.x,
+          pointerDownState.origin.y,
+          event.pointerType,
+          selectedElements,
+        )
+      ) {
+        pointerDownState.resize.handleType = getTransformHandleTypeFromCoords(
+          getCommonBounds(selectedElements),
+          pointerDownState.origin.x,
+          pointerDownState.origin.y,
+          this.state.zoom,
+          event.pointerType,
+          this.editorInterface,
+        );
       }
       if (pointerDownState.resize.handleType) {
         pointerDownState.resize.isResizing = true;
@@ -10276,8 +10274,7 @@ class App extends React.Component<AppProps, AppState> {
           );
         }
       } else {
-        if (this.state.selectedLinearElement) {
-          const linearElementEditor = this.state.selectedLinearElement;
+        if (hasVisiblePoints) {
           const ret = LinearElementEditor.handlePointerDown(
             event,
             this,
@@ -11851,6 +11848,7 @@ class App extends React.Component<AppProps, AppState> {
           type: "line",
           x: proxyEl.x + xOffset,
           y: proxyEl.y,
+          ...getSizeFromPoints(points),
           strokeColor: this.state.currentItemStrokeColor,
           backgroundColor: this.state.currentItemBackgroundColor,
           fillStyle: this.state.currentItemFillStyle,
@@ -12376,43 +12374,25 @@ class App extends React.Component<AppProps, AppState> {
 
         // Check for wireframe vertex drag (before normal element drag)
         if (!this.wireframeDragVertex) {
-          // Try already-selected group first
-          let wireframeGroupId = Object.keys(this.state.selectedGroupIds)[0];
-
-          // Click-through: if no group selected yet, check if hit element
-          // is part of a wireframe group and start drag in one gesture
-          if (!wireframeGroupId && pointerDownState.hit.element) {
-            const hitEl = pointerDownState.hit.element;
-            if (hitEl.groupIds?.length) {
-              const candidateId = hitEl.groupIds[hitEl.groupIds.length - 1];
-              const allEls = this.scene.getNonDeletedElements();
-              if (isWireframeGroup(candidateId, allEls)) {
-                wireframeGroupId = candidateId;
-              }
-            }
-          }
-
-          if (wireframeGroupId) {
-            const allElements = this.scene.getNonDeletedElements();
-            if (isWireframeGroup(wireframeGroupId, allElements)) {
-              const hitVertex = getWireframeVertexAtPosition(
-                wireframeGroupId,
-                allElements,
-                this.scene.getNonDeletedElementsMap(),
-                pointerDownState.origin.x,
-                pointerDownState.origin.y,
-                this.state.zoom,
-              );
-              if (hitVertex) {
-                this.wireframeDragVertex = {
-                  elementId: hitVertex.elementId,
-                  pointIndex: hitVertex.pointIndex,
-                  vertexId: hitVertex.vertexId,
-                  prevPointerX: pointerDownState.origin.x,
-                  prevPointerY: pointerDownState.origin.y,
-                };
-              }
-            }
+          const hitGroups = pointerDownState.hit.element?.groupIds ?? [];
+          const wireframeGroupId =
+            Object.keys(this.state.selectedGroupIds)[0] ??
+            hitGroups[hitGroups.length - 1];
+          const hitVertex = this.getSelectedWireframeVertexAtPosition(
+            pointerDownState.origin.x,
+            pointerDownState.origin.y,
+            event.pointerType,
+            selectedElements,
+            wireframeGroupId,
+          );
+          if (hitVertex) {
+            this.wireframeDragVertex = {
+              elementId: hitVertex.elementId,
+              pointIndex: hitVertex.pointIndex,
+              vertexId: hitVertex.vertexId,
+              prevPointerX: pointerDownState.origin.x,
+              prevPointerY: pointerDownState.origin.y,
+            };
           }
         }
 

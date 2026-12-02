@@ -383,7 +383,7 @@ export const CombinedShapeProperties = ({
           }
         }}
       >
-        <Tooltip label={t("labels.stroke")}>
+        <Tooltip label={t("labels.strokeOptions")}>
           <Popover.Trigger asChild>
             <button
               type="button"

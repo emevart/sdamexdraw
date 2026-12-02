@@ -32,7 +32,6 @@ import {
   EmbedIcon,
   laserPointerToolIcon,
   HighlighterIcon,
-  mermaidLogoIcon,
   MagicIcon,
 } from "./icons";
 
@@ -305,7 +304,7 @@ export const MobileToolbar = ({
 
         {app.props.renderToolbarExtra?.(true, app.state)}
 
-        {/* Extras dropdown (frame, embed, laser, mermaid); sdamex: no hardcoded "Generate" header, the TTD slot is empty without a trigger (#5069) */}
+        {/* Extras dropdown (frame, embed, laser); sdamex: no hardcoded "Generate" header, the TTD slot is empty without a trigger (#5069) */}
         <DropdownMenu open={isExtrasOpen}>
           <DropdownMenu.Trigger
             className={clsx(
@@ -363,15 +362,6 @@ export const MobileToolbar = ({
               {t("toolBar.laser")}
             </DropdownMenu.Item>
             {app.props.aiEnabled !== false && <TTDDialogTriggerTunnel.Out />}
-            <DropdownMenu.Item
-              onSelect={() =>
-                app.setOpenDialog({ name: "ttd", tab: "mermaid" })
-              }
-              icon={mermaidLogoIcon}
-              data-testid="toolbar-mermaid"
-            >
-              {t("toolBar.mermaidToExcalidraw")}
-            </DropdownMenu.Item>
             {app.props.aiEnabled !== false && app.plugins.diagramToCode && (
               <DropdownMenu.Item
                 onSelect={() => app.onMagicframeToolSelect()}

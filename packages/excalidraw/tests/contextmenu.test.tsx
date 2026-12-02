@@ -626,3 +626,35 @@ describe("contextMenu element", () => {
     ]);
   });
 });
+
+describe("context menu escape", () => {
+  // Tests above never unmount, and a menu left open by one of them keeps its
+  // document Escape listener, which would swallow the key before ours.
+  beforeEach(() => {
+    unmountComponent();
+  });
+
+  it("closes the menu before clearing the selection", async () => {
+    await render(<Excalidraw handleKeyboardGlobally={true} />);
+    const rectangle = API.createElement({
+      type: "rectangle",
+      x: 20,
+      y: 20,
+      width: 100,
+      height: 100,
+    });
+    API.setElements([rectangle]);
+    API.setSelectedElements([rectangle]);
+    fireEvent.contextMenu(GlobalTestState.interactiveCanvas, {
+      button: 2,
+      clientX: 60,
+      clientY: 60,
+    });
+    expect(UI.queryContextMenu()).not.toBeNull();
+    const selected = { ...h.state.selectedElementIds };
+    expect(Object.values(selected)).toContain(true);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(UI.queryContextMenu()).toBeNull();
+    expect(h.state.selectedElementIds).toEqual(selected);
+  });
+});

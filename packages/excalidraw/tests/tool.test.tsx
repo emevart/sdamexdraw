@@ -70,6 +70,26 @@ describe("setActiveTool()", () => {
     expect(h.state.activeTool.customType).toBe("comment");
   });
 
+  it("shows visible names and group headings in the shape picker", () => {
+    const trigger = document.querySelector<HTMLElement>(
+      '.App-toolbar [data-testid="toolbar-shapes"]',
+    );
+    expect(trigger).not.toBeNull();
+    fireEvent.pointerDown(trigger!);
+    const popover = document.querySelector(".tool-popover-content");
+    expect(popover?.textContent).toContain("Flat");
+    expect(popover?.textContent).toContain("3D");
+    expect(popover?.textContent).toContain("Rectangle");
+  });
+
+  it("honors the host's hintsEnabled state", () => {
+    expect(document.querySelector(".HintViewer")).not.toBeNull();
+    act(() => excalidrawAPI.updateScene({ appState: { hintsEnabled: false } }));
+    expect(document.querySelector(".HintViewer")).toBeNull();
+    act(() => excalidrawAPI.updateScene({ appState: { hintsEnabled: true } }));
+    expect(document.querySelector(".HintViewer")).not.toBeNull();
+  });
+
   it("hides canvas hints while the selection picker is open", () => {
     const selectionTrigger = document.querySelector<HTMLElement>(
       '.App-toolbar [data-testid="toolbar-selection"]',

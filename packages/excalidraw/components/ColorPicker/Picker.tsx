@@ -193,15 +193,17 @@ export const Picker = React.forwardRef(
             />
           </div>
 
-          <div>
-            <PickerHeading>{t("colorPicker.shades")}</PickerHeading>
-            <ShadeList
-              color={color}
-              onChange={onChange}
-              palette={palette}
-              showHotKey={showHotKey}
-            />
-          </div>
+          {colorObj && Array.isArray(palette[colorObj.colorName]) && (
+            <div>
+              <PickerHeading>{t("colorPicker.shades")}</PickerHeading>
+              <ShadeList
+                color={color}
+                onChange={onChange}
+                palette={palette}
+                showHotKey={showHotKey}
+              />
+            </div>
+          )}
           {children}
         </div>
       </div>

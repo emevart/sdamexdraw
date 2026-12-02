@@ -99,4 +99,10 @@
     border: none;
     border-top: 1px solid $color-gray-5;
   }
+  @media (pointer: coarse) {
+    .context-menu-item {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
 }

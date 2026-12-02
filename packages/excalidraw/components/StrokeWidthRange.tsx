@@ -1,5 +1,3 @@
-import { useEffect, useRef } from "react";
-
 import "./StrokeWidthRange.scss";
 
 // Squiggle wave path (centered, with padding from edges so thick strokes don't clip)
@@ -25,27 +23,11 @@ export const StrokeWidthRange = ({
   step?: number;
   presets?: readonly number[];
 }) => {
-  const rangeRef = useRef<HTMLInputElement>(null);
-  const valueRef = useRef<HTMLDivElement>(null);
-
   const ratio =
     max > min ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0;
   // Scale highlighter widths (8..40) cleanly inside the 40px-tall SVG viewBox
   // so thick presets remain visually distinct without clipping top/bottom.
   const previewStrokeWidth = max > 8 ? 5 + ratio * 15 : value;
-
-  useEffect(() => {
-    if (rangeRef.current && valueRef.current) {
-      const rangeElement = rangeRef.current;
-      const valueElement = valueRef.current;
-      const pct = ratio * 100;
-      const inputWidth = rangeElement.offsetWidth;
-      const thumbWidth = 15;
-      const position = (pct / 100) * (inputWidth - thumbWidth) + thumbWidth / 2;
-      valueElement.style.left = `${position}px`;
-      rangeElement.style.background = `linear-gradient(to right, var(--color-slider-track) 0%, var(--color-slider-track) ${pct}%, var(--button-bg) ${pct}%, var(--button-bg) 100%)`;
-    }
-  }, [value, min, max, ratio]);
 
   return (
     <div className="stroke-width-range">
@@ -67,9 +49,14 @@ export const StrokeWidthRange = ({
           />
         </svg>
       </div>
-      <div className="stroke-width-range__slider">
+      <div
+        className="stroke-width-range__slider"
+        style={{
+          "--stroke-width-progress": `${ratio * 100}%`,
+          "--stroke-width-thumb-offset": 0.5 - ratio,
+        }}
+      >
         <input
-          ref={rangeRef}
           type="range"
           min={min}
           max={max}
@@ -79,9 +66,7 @@ export const StrokeWidthRange = ({
           className="stroke-width-range__input"
           data-testid="strokeWidth-slider"
         />
-        <div className="stroke-width-range__value" ref={valueRef}>
-          {value}
-        </div>
+        <div className="stroke-width-range__value">{value}</div>
       </div>
       {presets && presets.length > 0 && (
         <div className="stroke-width-range__presets">

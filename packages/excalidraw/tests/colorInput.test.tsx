@@ -1,4 +1,8 @@
-import { normalizeInputColor } from "@excalidraw/common";
+import { COLOR_PALETTE, normalizeInputColor } from "@excalidraw/common";
+import { render as renderComponent } from "@testing-library/react";
+
+import { EditorJotaiProvider } from "../editor-jotai";
+import { Picker } from "../components/ColorPicker/Picker";
 
 import { Excalidraw } from "../index";
 
@@ -382,5 +386,32 @@ describe("ColorInput error handling", () => {
     await waitFor(() => {
       expect(colorInput.getAttribute("aria-invalid")).toBe("false");
     });
+  });
+});
+
+describe("picker shades", () => {
+  it("hides shades for custom oklch colors and shows them for palette colors", () => {
+    const picker = (color: string) => (
+      <EditorJotaiProvider>
+        <Picker
+          color={color}
+          onChange={() => {}}
+          type="elementStroke"
+          elements={[]}
+          palette={COLOR_PALETTE}
+          updateData={() => {}}
+          onEyeDropperToggle={() => {}}
+          onEscape={() => {}}
+        />
+      </EditorJotaiProvider>
+    );
+    const { container, rerender } = renderComponent(
+      picker("oklch(0.7 0.1 120)"),
+    );
+    expect(container.querySelector(".color-picker-content")).not.toBeNull();
+    expect(container.querySelector(".shades")).toBeNull();
+    expect(container.textContent).not.toContain("No shades available");
+    rerender(picker(COLOR_PALETTE.red[0]));
+    expect(container.querySelector(".shades")).not.toBeNull();
   });
 });

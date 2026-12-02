@@ -1,6 +1,29 @@
 @use "../css/variables.module" as *;
 
 .excalidraw {
+  @media (pointer: coarse) {
+    .App-toolbar-container.Stack_horizontal,
+    .App-toolbar > .Stack_horizontal {
+      display: flex;
+      flex-wrap: wrap;
+    }
+
+    .App-toolbar {
+      box-sizing: border-box;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .App-toolbar-container .ToolIcon,
+    .App-toolbar-container .App-toolbar__extra-tools-trigger,
+    .main-menu-trigger {
+      box-sizing: border-box;
+      min-width: 44px;
+      min-height: 44px;
+      justify-content: center;
+    }
+  }
+
   .layer-ui__wrapper.animate {
     transition: width 0.1s ease-in-out;
   }

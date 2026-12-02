@@ -20,7 +20,7 @@ describe("phone extra tools (sdamex #5069)", () => {
     });
   });
 
-  it("has no empty Generate section and keeps Mermaid", () => {
+  it("has no empty Generate section or Mermaid, and keeps other tools", () => {
     expect(h.app.editorInterface.formFactor).toBe("phone");
 
     const trigger = document.querySelector<HTMLElement>(
@@ -36,6 +36,23 @@ describe("phone extra tools (sdamex #5069)", () => {
     expect(dropdown!.textContent).not.toContain("Generate");
     expect(
       dropdown!.querySelector('[data-testid="toolbar-mermaid"]'),
+    ).toBeNull();
+    expect(
+      dropdown!.querySelector('[data-testid="toolbar-frame"]'),
     ).not.toBeNull();
+    expect(
+      dropdown!.querySelector('[data-testid="toolbar-embeddable"]'),
+    ).not.toBeNull();
+    expect(
+      dropdown!.querySelector('[data-testid="toolbar-laser"]'),
+    ).not.toBeNull();
+  });
+
+  it("shows names and groups for shape variants", () => {
+    act(() => h.app.setActiveTool({ type: "rectangle" }));
+    const row = document.querySelector(".mobile-settings-row");
+    expect(row?.textContent).toContain("Flat");
+    expect(row?.textContent).toContain("3D");
+    expect(row?.textContent).toContain("Rectangle");
   });
 });

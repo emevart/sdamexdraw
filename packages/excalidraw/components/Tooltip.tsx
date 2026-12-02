@@ -23,7 +23,7 @@ export const updateTooltipPosition = (
     width: number;
     height: number;
   },
-  position: "bottom" | "top" = "bottom",
+  position: "bottom" | "top" | "right" = "bottom",
 ) => {
   const tooltipRect = tooltip.getBoundingClientRect();
 
@@ -41,7 +41,19 @@ export const updateTooltipPosition = (
 
   let top: number;
 
-  if (position === "bottom") {
+  if (position === "right") {
+    left = item.left + item.width + margin;
+    if (left + tooltipRect.width > viewportWidth - margin) {
+      left = Math.max(margin, item.left - tooltipRect.width - margin);
+    }
+    top = Math.max(
+      margin,
+      Math.min(
+        item.top + item.height / 2 - tooltipRect.height / 2,
+        viewportHeight - tooltipRect.height - margin,
+      ),
+    );
+  } else if (position === "bottom") {
     top = item.top + item.height + margin;
     if (top + tooltipRect.height >= viewportHeight) {
       top = item.top - tooltipRect.height - margin;
@@ -66,13 +78,21 @@ const updateTooltip = (
   long: boolean,
 ) => {
   tooltip.classList.add("excalidraw-tooltip--visible");
-  tooltip.style.minWidth = long ? "50ch" : "10ch";
-  tooltip.style.maxWidth = long ? "50ch" : "15ch";
+  tooltip.style.minWidth = "0";
+  tooltip.style.maxWidth = long
+    ? "min(50ch, calc(100vw - 20px))"
+    : "min(28ch, calc(100vw - 20px))";
 
   tooltip.textContent = label;
 
   const itemRect = item.getBoundingClientRect();
-  updateTooltipPosition(tooltip, itemRect);
+  updateTooltipPosition(
+    tooltip,
+    itemRect,
+    item.closest(".compact-shape-actions:not(.mobile-shape-actions)")
+      ? "right"
+      : "bottom",
+  );
 };
 
 type TooltipProps = {

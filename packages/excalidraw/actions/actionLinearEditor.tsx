@@ -49,6 +49,7 @@ export const actionToggleLinearEditor = register({
       !appState.selectedLinearElement.isEditing &&
       selectedElements.length === 1 &&
       isLinearElement(selectedElements[0]) &&
+      !(isLineElement(selectedElements[0]) && selectedElements[0].polygon) &&
       !isElbowArrow(selectedElements[0])
     ) {
       return true;

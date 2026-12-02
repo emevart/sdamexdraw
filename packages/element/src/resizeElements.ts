@@ -12,6 +12,7 @@ import {
   SHIFT_LOCKING_ANGLE,
   rescalePoints,
   getFontString,
+  getSizeFromPoints,
 } from "@excalidraw/common";
 
 import type { GlobalPoint } from "@excalidraw/math";
@@ -56,6 +57,7 @@ import {
   isFrameLikeElement,
   isFreeDrawElement,
   isImageElement,
+  isLineElement,
   isLinearElement,
   isTextElement,
 } from "./typeChecks";
@@ -82,6 +84,14 @@ import type {
   ExcalidrawArrowElement,
 } from "./types";
 import type { ElementUpdate } from "./mutateElement";
+
+// Older polygon presets could be saved with points and zero dimensions.
+const withMissingPolygonDimensions = (element: NonDeletedExcalidrawElement) =>
+  isLineElement(element) &&
+  element.polygon &&
+  (!element.width || !element.height)
+    ? { ...element, ...getSizeFromPoints(element.points) }
+    : element;
 
 // Returns true when transform (resizing/rotation) happened
 export const transformElements = (
@@ -114,12 +124,13 @@ export const transformElements = (
     } else if (transformHandleType) {
       const elementId = selectedElements[0].id;
       const latestElement = elementsMap.get(elementId);
-      const origElement = originalElements.get(elementId);
+      const originalElement = originalElements.get(elementId);
 
-      if (latestElement && origElement) {
+      if (latestElement && originalElement) {
+        const origElement = withMissingPolygonDimensions(originalElement);
         const { nextWidth, nextHeight } =
           getNextSingleWidthAndHeightFromPointer(
-            latestElement,
+            withMissingPolygonDimensions(latestElement),
             origElement,
             transformHandleType,
             pointerX,

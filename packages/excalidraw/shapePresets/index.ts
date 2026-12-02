@@ -1,12 +1,23 @@
 import { pointFrom, pointDistance } from "@excalidraw/math";
-import { isLineElement } from "@excalidraw/element/typeChecks";
+import { getCommonBounds } from "@excalidraw/element/bounds";
+import {
+  isFrameLikeElement,
+  isLineElement,
+} from "@excalidraw/element/typeChecks";
 import { LinearElementEditor } from "@excalidraw/element/linearElementEditor";
+import {
+  getOmitSidesForEditorInterface,
+  getTransformHandlesFromCoords,
+} from "@excalidraw/element/transformHandles";
 
-import type { GlobalPoint } from "@excalidraw/math";
+import type { EditorInterface } from "@excalidraw/common";
+import type { GlobalPoint, Radians } from "@excalidraw/math";
+import type { TransformHandles } from "@excalidraw/element/transformHandles";
 import type {
   ExcalidrawElement,
   ExcalidrawLinearElement,
   ElementsMap,
+  PointerType,
 } from "@excalidraw/element/types";
 
 import type { AppState } from "../types";
@@ -33,6 +44,11 @@ export const SOLID_PRESET_TYPES = new Set([
 
 export const isSolidPresetType = (type: string): boolean =>
   SOLID_PRESET_TYPES.has(type);
+
+export const shouldShowLinearElementPoints = (
+  element: ExcalidrawElement | undefined,
+  isEditing = false,
+) => !!element && (isEditing || !isLineElement(element) || !element.polygon);
 
 // ─── Wireframe group utilities ─────────────────────────────────────
 
@@ -100,16 +116,88 @@ export const getWireframeVertices = (
   return vertices;
 };
 
-/** Hit test: find wireframe vertex near a scene position */
+const intersectsTransformHandle = (
+  handles: TransformHandles,
+  x: number,
+  y: number,
+  radius: number,
+) =>
+  Object.values(handles).some((handle) => {
+    if (!handle) {
+      return false;
+    }
+    const [left, top, width, height] = handle;
+    const dx = Math.max(left - x, x - left - width, 0);
+    const dy = Math.max(top - y, y - top - height, 0);
+    return dx ** 2 + dy ** 2 <= radius ** 2;
+  });
+
+export const getWireframeVertexRadii = (zoom: AppState["zoom"]) => {
+  const radius = LinearElementEditor.POINT_HANDLE_SIZE / 2 / zoom.value;
+  return { radius, hoverRadius: radius * 1.4 };
+};
+
+export const getVisibleWireframeVertices = (
+  groupId: string,
+  elements: readonly ExcalidrawElement[],
+  elementsMap: ElementsMap,
+  zoom: AppState["zoom"],
+  transformHandles: TransformHandles,
+) => {
+  // Reserve room for the enlarged hover marker and the two handle outlines.
+  const clearance =
+    getWireframeVertexRadii(zoom).hoverRadius + 1.5 / zoom.value;
+  return Array.from(
+    getWireframeVertices(groupId, elements, elementsMap).values(),
+  ).filter(
+    ({ globalPoint: [x, y] }) =>
+      !intersectsTransformHandle(transformHandles, x, y, clearance),
+  );
+};
+
 export const getWireframeVertexAtPosition = (
   groupId: string,
-  allElements: readonly ExcalidrawElement[],
+  selectedElements: readonly ExcalidrawElement[],
   elementsMap: ElementsMap,
   sceneX: number,
   sceneY: number,
   zoom: AppState["zoom"],
+  pointerType: PointerType,
+  editorInterface: EditorInterface,
 ): WireframeVertex | null => {
-  const vertices = getWireframeVertices(groupId, allElements, elementsMap);
+  if (
+    selectedElements.length < 2 ||
+    selectedElements.some((element) => element.locked) ||
+    !isWireframeGroup(groupId, selectedElements)
+  ) {
+    return null;
+  }
+
+  const [x1, y1, x2, y2] = getCommonBounds(selectedElements, elementsMap);
+  const handlesFor = (type: PointerType) =>
+    getTransformHandlesFromCoords(
+      [x1, y1, x2, y2, (x1 + x2) / 2, (y1 + y2) / 2],
+      0 as Radians,
+      zoom,
+      type,
+      {
+        ...getOmitSidesForEditorInterface(editorInterface),
+        rotation: selectedElements.some(isFrameLikeElement),
+      },
+    );
+
+  // Pen and touch can hit outside the drawn transform handle.
+  if (intersectsTransformHandle(handlesFor(pointerType), sceneX, sceneY, 0)) {
+    return null;
+  }
+
+  const vertices = getVisibleWireframeVertices(
+    groupId,
+    selectedElements,
+    elementsMap,
+    zoom,
+    handlesFor("mouse"),
+  );
   // Use vertex handle visual radius + small padding as threshold
   const handleRadius = LinearElementEditor.POINT_HANDLE_SIZE / 2;
   const threshold = (handleRadius + 2) / zoom.value;
@@ -117,7 +205,7 @@ export const getWireframeVertexAtPosition = (
   let closest: WireframeVertex | null = null;
   let closestDist = Infinity;
 
-  for (const vertex of vertices.values()) {
+  for (const vertex of vertices) {
     const dist = pointDistance(
       pointFrom<GlobalPoint>(sceneX, sceneY),
       vertex.globalPoint,

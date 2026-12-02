@@ -286,9 +286,13 @@ export const actionFinalize = register<FormData>({
         // If the multi point line closes the loop,
         // set the last point to first point.
         // This ensures that loop remains closed at different scales.
+        // Not for freedraw: the threshold is 8 screen px at any zoom, so it
+        // glued the start and end of small handwriting ("o", "a", "6", "0"
+        // when zoomed out), billion-dollars#6066. Intentional closing of a pen
+        // stroke is the hold gesture in straighten.ts.
         const isLoop = isPathALoop(element.points, appState.zoom.value);
 
-        if (isLoop && (isLineElement(element) || isFreeDrawElement(element))) {
+        if (isLoop && isLineElement(element)) {
           const linePoints = element.points;
           const firstPoint = linePoints[0];
           const points: LocalPoint[] = linePoints.map((p, index) =>
@@ -296,16 +300,10 @@ export const actionFinalize = register<FormData>({
               ? pointFrom(firstPoint[0], firstPoint[1])
               : p,
           );
-          if (isLineElement(element)) {
-            scene.mutateElement(element, {
-              points,
-              polygon: true,
-            });
-          } else {
-            scene.mutateElement(element, {
-              points,
-            });
-          }
+          scene.mutateElement(element, {
+            points,
+            polygon: true,
+          });
         }
 
         if (isLineElement(element) && !isValidPolygon(element.points)) {

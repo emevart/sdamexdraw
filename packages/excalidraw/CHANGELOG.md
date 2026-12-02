@@ -11,6 +11,12 @@ The change should be grouped under one of the below section and must contain PR 
 Please add the latest change on the top under the correct section.
 -->
 
+## Unreleased
+
+### Fixes
+
+- Доска: Esc закрывает контекстное меню без снятия выделения; для замкнутых полигонов скрыты подсказка о линии и точки при обычном выделении. Уточнены подписи, переводы, палитра и мобильное меню; добавлены названия и группы фигур и увеличены некоторые цели касания.
+
 ## 0.30.18 (2026-12-02)
 
 ### Fixes

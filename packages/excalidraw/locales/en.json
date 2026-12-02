@@ -29,6 +29,7 @@
     "background": "Background",
     "changeBackground": "Change background color",
     "fill": "Fill",
+    "strokeOptions": "Stroke settings",
     "strokeWidth": "Stroke width",
     "strokeStyle": "Stroke style",
     "strokeStyle_solid": "Solid",
@@ -313,6 +314,8 @@
     "copyToSystemClipboardFailed": "Couldn't copy to clipboard."
   },
   "toolBar": {
+    "flatShapes": "Flat",
+    "solidShapes": "3D",
     "selection": "Selection",
     "lasso": "Lasso selection",
     "image": "Insert image",

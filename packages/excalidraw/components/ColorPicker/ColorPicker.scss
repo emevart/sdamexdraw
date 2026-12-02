@@ -516,4 +516,16 @@
       color: #000;
     }
   }
+  @media (pointer: coarse) {
+    .color-picker-content--default {
+      grid-template-columns: repeat(5, 44px);
+    }
+
+    .color-picker__button,
+    .color-picker__button--large,
+    .color-picker-swatch {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
 }

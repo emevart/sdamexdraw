@@ -1945,7 +1945,14 @@ InteractiveSceneRenderConfig): {
     LinearElementEditor.getElement(linearState.elementId, allElementsMap);
   // Arrows have a different highlight behavior when
   // they are the only selected element
-  if (selectedLinearElement) {
+  if (
+    selectedLinearElement &&
+    !(
+      isLineElement(selectedLinearElement) &&
+      selectedLinearElement.polygon &&
+      !linearState.isEditing
+    )
+  ) {
     if (!appState.selectedLinearElement.isDragging) {
       if (linearState.segmentMidPointHoveredCoords) {
         renderElbowArrowMidPointHighlight(context, appState);
@@ -1996,6 +2003,7 @@ InteractiveSceneRenderConfig): {
     // render selected linear element points
     if (
       isSingleLinearElementSelected &&
+      !(isLineElement(selectedElements[0]) && selectedElements[0].polygon) &&
       appState.selectedLinearElement?.elementId === selectedElements[0].id &&
       !selectedElements[0].locked
     ) {

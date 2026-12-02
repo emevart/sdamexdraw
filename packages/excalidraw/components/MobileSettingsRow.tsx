@@ -291,13 +291,20 @@ export const MobileSettingsRow = ({
         )}
 
         {/* Tool variants */}
+        {isShape && (
+          <div className="mobile-settings-row__group-title">
+            {t("toolBar.flatShapes")}
+          </div>
+        )}
         {variants.map((variant, idx) => {
           if (variant.type === SEP) {
             return (
               <div
                 key={`sep-${idx}`}
-                className="mobile-settings-row__separator"
-              />
+                className="mobile-settings-row__group-title"
+              >
+                {t("toolBar.solidShapes")}
+              </div>
             );
           }
 
@@ -305,18 +312,23 @@ export const MobileSettingsRow = ({
           const title = getTitle(variant.type);
 
           return (
-            <ToolButton
+            <div
               key={variant.type}
-              className={clsx("mobile-settings-row__variant", { active })}
-              type="radio"
-              icon={variant.icon!}
-              checked={active}
-              name="mobile-tool-variant"
-              title={title}
-              aria-label={title}
-              data-testid={`variant-${variant.type}`}
-              onChange={() => handleVariantChange(variant.type)}
-            />
+              className={isShape ? "mobile-settings-row__shape" : undefined}
+            >
+              <ToolButton
+                className={clsx("mobile-settings-row__variant", { active })}
+                type="radio"
+                icon={variant.icon!}
+                checked={active}
+                name="mobile-tool-variant"
+                title={title}
+                aria-label={title}
+                data-testid={`variant-${variant.type}`}
+                onChange={() => handleVariantChange(variant.type)}
+              />
+              {isShape && <span>{title}</span>}
+            </div>
           );
         })}
       </div>

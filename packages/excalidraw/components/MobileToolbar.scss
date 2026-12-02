@@ -100,4 +100,14 @@
     width: 32px;
     height: 32px;
   }
+  @media (pointer: coarse) {
+    .mobile-toolbar .ToolIcon,
+    .mobile-toolbar-undo .ToolIcon,
+    .mobile-toolbar .App-toolbar__extra-tools-trigger--mobile {
+      min-width: 44px;
+      min-height: 44px;
+      width: 44px !important;
+      height: 44px !important;
+    }
+  }
 }

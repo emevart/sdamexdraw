@@ -190,6 +190,13 @@ const getHints = ({
     if (selectedElements.length === 1) {
       if (isLinearElement(selectedElements[0])) {
         if (
+          isLineElement(selectedElements[0]) &&
+          selectedElements[0].polygon &&
+          !appState.selectedLinearElement?.isEditing
+        ) {
+          return null;
+        }
+        if (
           isArrowElement(selectedElements[0]) &&
           appState.selectedLinearElement?.elementId ===
             selectedElements[0].id &&

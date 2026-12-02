@@ -85,4 +85,24 @@
       color: var(--color-primary);
     }
   }
+  @media (pointer: coarse) {
+    .stroke-width-range__input {
+      height: 44px;
+      background: linear-gradient(
+        transparent 20px,
+        var(--color-slider-track) 20px,
+        var(--color-slider-track) 24px,
+        transparent 24px
+      );
+    }
+
+    .stroke-width-range__preset {
+      min-width: 44px;
+      height: 44px;
+    }
+
+    .stroke-width-range__presets {
+      flex-wrap: wrap;
+    }
+  }
 }

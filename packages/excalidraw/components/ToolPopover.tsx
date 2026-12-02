@@ -6,6 +6,7 @@ import { capitalizeString } from "@excalidraw/common";
 import { Popover } from "radix-ui";
 
 import { trackEvent } from "../analytics";
+import { t } from "../i18n";
 
 import { ToolButton } from "./ToolButton";
 
@@ -157,38 +158,54 @@ export const ToolPopover = ({
         sideOffset={SIDE_OFFSET}
         collisionBoundary={container ?? undefined}
       >
+        {namePrefix === "shapeType" && (
+          <div className="tool-popover-group-title">
+            {t("toolBar.flatShapes")}
+          </div>
+        )}
         {options.map(({ type, icon, title }, idx) =>
           type === "---" ? (
-            <div key={`sep-${idx}`} className="tool-popover-separator" />
+            <div key={`sep-${idx}`} className="tool-popover-group-title">
+              {t("toolBar.solidShapes")}
+            </div>
           ) : (
-            <ToolButton
-              className={clsx(className, {
-                active: currentType === type,
-              })}
+            <div
               key={type}
-              type="radio"
-              icon={icon}
-              checked={currentType === type}
-              name={`${namePrefix}-option`}
-              title={title || capitalizeString(type)}
-              keyBindingLabel=""
-              aria-label={title || capitalizeString(type)}
-              data-testid={getOptionTestId(type)}
-              onChange={() => {
-                if (onSelect) {
-                  onSelect(type);
-                } else {
-                  if (app.state.activeTool.type !== type) {
-                    trackEvent("toolbar", type, "ui");
+              className={
+                namePrefix === "shapeType" ? "tool-popover-shape" : undefined
+              }
+            >
+              <ToolButton
+                className={clsx(className, {
+                  active: currentType === type,
+                })}
+                type="radio"
+                icon={icon}
+                checked={currentType === type}
+                name={`${namePrefix}-option`}
+                title={title || capitalizeString(type)}
+                keyBindingLabel=""
+                aria-label={title || capitalizeString(type)}
+                data-testid={getOptionTestId(type)}
+                onChange={() => {
+                  if (onSelect) {
+                    onSelect(type);
+                  } else {
+                    if (app.state.activeTool.type !== type) {
+                      trackEvent("toolbar", type, "ui");
+                    }
+                    app.setActiveTool({ type: type as any });
+                    onToolChange?.(type);
                   }
-                  app.setActiveTool({ type: type as any });
-                  onToolChange?.(type);
-                }
-                // Radix no longer dismisses the popup for us (the Root is fully
-                // controlled), so close it explicitly once an option is picked.
-                handlePopupOpenChange(false);
-              }}
-            />
+                  // Radix no longer dismisses the popup for us (the Root is fully
+                  // controlled), so close it explicitly once an option is picked.
+                  handlePopupOpenChange(false);
+                }}
+              />
+              {namePrefix === "shapeType" && (
+                <span>{title || capitalizeString(type)}</span>
+              )}
+            </div>
           ),
         )}
       </Popover.Content>

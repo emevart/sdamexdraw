@@ -290,3 +290,11 @@
     }
   }
 }
+
+@media (pointer: coarse) {
+  .excalidraw .dropdown-menu-container .dropdown-menu-item {
+    min-width: 44px;
+    height: auto;
+    min-height: 44px;
+  }
+}

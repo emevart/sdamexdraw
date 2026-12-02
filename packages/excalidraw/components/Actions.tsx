@@ -116,6 +116,8 @@ import type {
   AppProps,
   UIAppState,
   AppState,
+  ToolbarConfig,
+  ToolbarToolId,
 } from "../types";
 import type { ActionManager } from "../actions/manager";
 
@@ -1075,6 +1077,7 @@ export const ShapesSwitcher = ({
   app,
   isHighlighterMode,
   UIOptions,
+  toolbarConfig,
   onSelectionPopoverOpenChange,
 }: {
   activeTool: UIAppState["activeTool"];
@@ -1082,6 +1085,7 @@ export const ShapesSwitcher = ({
   app: AppClassProperties;
   isHighlighterMode: boolean;
   UIOptions: AppProps["UIOptions"];
+  toolbarConfig?: ToolbarConfig;
   onSelectionPopoverOpenChange?: (isOpen: boolean) => void;
 }) => {
   const [isExtraToolsMenuOpen, setIsExtraToolsMenuOpen] = useState(false);
@@ -1295,244 +1299,315 @@ export const ShapesSwitcher = ({
   renderedLinearPopover.current = false;
   renderedFreedrawPopover.current = false;
 
-  return (
-    <>
-      {getToolbarTools(app).map(
-        ({ value, icon, key, numericKey, fillable, toolbar }) => {
-          if (
-            toolbar === false ||
-            UIOptions.tools?.[
-              value as Extract<
-                typeof value,
-                keyof AppProps["UIOptions"]["tools"]
-              >
-            ] === false
-          ) {
-            return null;
-          }
+  const configuredTools =
+    toolbarConfig?.tools && toolbarConfig.tools.length > 0
+      ? toolbarConfig.tools
+      : null;
 
-          // sdamex: the host's insert control takes the image tool's place
-          if (value === "image" && app.props.renderToolbarInsert) {
-            return (
-              <Fragment key="host-insert">
-                {app.props.renderToolbarInsert(false, app.state)}
-              </Fragment>
-            );
-          }
+  const slotIdForValue = (value: string): ToolbarToolId | null => {
+    if (value === "hand") {
+      return "hand";
+    }
+    if (value === "selection" || value === "lasso") {
+      return "selection";
+    }
+    if (value === "freedraw") {
+      return "freedraw";
+    }
+    if (value === "eraser") {
+      return "eraser";
+    }
+    if (SHAPE_TYPES.has(value)) {
+      return "shapes";
+    }
+    if (LINEAR_TYPES.has(value)) {
+      return "linear";
+    }
+    if (value === "text") {
+      return "text";
+    }
+    if (value === "image") {
+      return "insert";
+    }
+    return null;
+  };
 
-          const label = t(`toolBar.${value}`);
-          const letter =
-            key && capitalizeString(typeof key === "string" ? key : key[0]);
-          const shortcutKeys = getToolShortcutKeys(key, numericKey);
-          const shortcut = shortcutKeys.join(` ${t("helpDialog.or")} `);
-          const keybindingLabel =
-            value === "hand" ? undefined : numericKey || letter;
+  const renderedEntries: {
+    slotId: ToolbarToolId | null;
+    node: React.ReactNode;
+  }[] = [];
 
-          // when in compact styles panel mode
-          // use a ToolPopover for selection/lasso toggle as well
-          if (
-            (value === "selection" || value === "lasso") &&
-            isCompactStylesPanel
-          ) {
-            if (renderedSelectionPopover.current) {
-              return null;
-            }
-            renderedSelectionPopover.current = true;
-            return (
-              <ToolPopover
-                key={"selection-popover"}
-                app={app}
-                options={SELECTION_TOOLS}
-                activeTool={activeTool}
-                defaultOption={app.state.preferredSelectionTool.type}
-                namePrefix="selectionType"
-                title={capitalizeString(t("toolBar.selection"))}
-                data-testid="toolbar-selection"
-                onToolChange={(type: string) => {
-                  if (type === "selection" || type === "lasso") {
-                    app.setActiveTool({ type });
-                    setAppState({
-                      preferredSelectionTool: { type, initialized: true },
-                    });
-                  }
-                }}
-                displayedOption={
-                  SELECTION_TOOLS.find(
-                    (tool) =>
-                      tool.type === app.state.preferredSelectionTool.type,
-                  ) || SELECTION_TOOLS[0]
-                }
-                fillable={activeTool.type === "selection"}
-                onOpenChange={onSelectionPopoverOpenChange}
-              />
-            );
-          }
+  for (const {
+    value,
+    icon,
+    key,
+    numericKey,
+    fillable,
+    toolbar,
+  } of getToolbarTools(app)) {
+    if (
+      toolbar === false ||
+      UIOptions.tools?.[
+        value as Extract<typeof value, keyof AppProps["UIOptions"]["tools"]>
+      ] === false
+    ) {
+      continue;
+    }
 
-          // Group shapes (rectangle/diamond/ellipse) into a single popover
-          if (SHAPE_TYPES.has(value as string) && isCompactStylesPanel) {
-            if (renderedShapePopover.current) {
-              return null;
-            }
-            renderedShapePopover.current = true;
-            return (
-              <ToolPopover
-                key="shape-popover"
-                app={app}
-                options={SHAPE_TOOLS}
-                activeTool={activeTool}
-                defaultOption={lastActiveShape}
-                namePrefix="shapeType"
-                title={capitalizeString(t("toolBar.rectangle"))}
-                data-testid="toolbar-shapes"
-                onToolChange={(type: string) => {
-                  setLastActiveShape(type);
-                  app.setActiveTool({ type: type as any });
-                }}
-                displayedOption={
-                  SHAPE_TOOLS.find(
-                    (t) => t.type === (lastActiveShape as string),
-                  ) || SHAPE_TOOLS[0]
-                }
-                fillable={false}
-              />
-            );
-          }
+    const slotId = slotIdForValue(value as string);
+    if (configuredTools && slotId && !configuredTools.includes(slotId)) {
+      continue;
+    }
 
-          // Group linear tools (arrow/line) into a single popover
-          if (LINEAR_TYPES.has(value as string) && isCompactStylesPanel) {
-            if (renderedLinearPopover.current) {
-              return null;
-            }
-            renderedLinearPopover.current = true;
-            return (
-              <ToolPopover
-                key="linear-popover"
-                app={app}
-                options={LINEAR_TOOLS}
-                activeTool={activeTool}
-                defaultOption={lastActiveLinear}
-                namePrefix="linearType"
-                title={capitalizeString(
-                  t(
-                    lastActiveLinear === "line"
-                      ? "toolBar.line"
-                      : "toolBar.arrow",
-                  ),
-                )}
-                data-testid="toolbar-linear"
-                onToolChange={(type: string) => {
-                  setLastActiveLinear(type);
-                  app.setActiveTool({ type: type as any });
-                }}
-                displayedOption={
-                  LINEAR_TOOLS.find(
-                    (t) => t.type === (lastActiveLinear as string),
-                  ) || LINEAR_TOOLS[0]
-                }
-                fillable
-              />
-            );
-          }
+    // sdamex: the host's insert control takes the image tool's place
+    if (value === "image" && app.props.renderToolbarInsert) {
+      renderedEntries.push({
+        slotId: "insert",
+        node: (
+          <Fragment key="host-insert">
+            {app.props.renderToolbarInsert(false, app.state)}
+          </Fragment>
+        ),
+      });
+      continue;
+    }
 
-          // Group freedraw tools (pencil/highlighter) into a single popover
-          if (value === "freedraw" && isCompactStylesPanel) {
-            if (renderedFreedrawPopover.current) {
-              return null;
-            }
-            renderedFreedrawPopover.current = true;
-            return (
-              <ToolPopover
-                key="freedraw-popover"
-                app={app}
-                options={FREEDRAW_TOOLS}
-                activeTool={{
-                  type:
-                    activeTool.type === "freedraw"
-                      ? preferredFreedraw
-                      : activeTool.type,
-                }}
-                defaultOption={preferredFreedraw}
-                namePrefix="freedrawType"
-                title={capitalizeString(t("toolBar.freedraw"))}
-                data-testid="toolbar-freedraw"
-                onToolChange={(type: string) => {
-                  const isHighlighter = type === "highlighter";
-                  app.setHighlighterMode(isHighlighter);
-                  app.setActiveTool({ type: "freedraw" });
-                }}
-                onSelect={(type: string) => {
-                  trackEvent("toolbar", type, "ui");
-                  const isHighlighter = type === "highlighter";
-                  app.setHighlighterMode(isHighlighter);
-                  app.setActiveTool({ type: "freedraw" });
-                }}
-                displayedOption={
-                  FREEDRAW_TOOLS.find((t) => t.type === preferredFreedraw) ||
-                  FREEDRAW_TOOLS[0]
-                }
-              />
-            );
-          }
+    const label = t(`toolBar.${value}`);
+    const letter =
+      key && capitalizeString(typeof key === "string" ? key : key[0]);
+    const shortcutKeys = getToolShortcutKeys(key, numericKey);
+    const shortcut = shortcutKeys.join(` ${t("helpDialog.or")} `);
+    const keybindingLabel = value === "hand" ? undefined : numericKey || letter;
 
-          return (
-            <ToolButton
-              className={clsx("Shape", { fillable })}
-              key={value}
-              type="radio"
-              icon={icon}
-              checked={activeTool.type === value}
-              name="editor-current-shape"
-              title={
-                shortcut
-                  ? `${capitalizeString(label)} — ${shortcut}`
-                  : capitalizeString(label)
+    // when in compact styles panel mode
+    // use a ToolPopover for selection/lasso toggle as well
+    if ((value === "selection" || value === "lasso") && isCompactStylesPanel) {
+      if (renderedSelectionPopover.current) {
+        continue;
+      }
+      renderedSelectionPopover.current = true;
+      renderedEntries.push({
+        slotId: "selection",
+        node: (
+          <ToolPopover
+            key="selection-popover"
+            app={app}
+            options={SELECTION_TOOLS}
+            activeTool={activeTool}
+            defaultOption={app.state.preferredSelectionTool.type}
+            namePrefix="selectionType"
+            title={capitalizeString(t("toolBar.selection"))}
+            data-testid="toolbar-selection"
+            onToolChange={(type: string) => {
+              if (type === "selection" || type === "lasso") {
+                app.setActiveTool({ type });
+                setAppState({
+                  preferredSelectionTool: { type, initialized: true },
+                });
               }
-              keyBindingLabel={keybindingLabel}
-              aria-label={capitalizeString(label)}
-              aria-keyshortcuts={shortcutKeys.join(" ") || undefined}
-              data-testid={`toolbar-${value}`}
-              onPointerDown={({ pointerType }) => {
-                // Detect the pen here (pointerType is reliable on pointer-down)
-                // but DON'T enable pen mode yet: calling setState mid-gesture
-                // re-renders the controlled radio and, on iOS/iPadOS, aborts
-                // the ensuing click so the tool isn't selected on the first pen
-                // tap. Defer it until the tap's `change` has committed (below).
-                if (!app.state.penDetected && pointerType === "pen") {
-                  pendingPenDetectionRef.current = true;
-                }
+            }}
+            displayedOption={
+              SELECTION_TOOLS.find(
+                (tool) => tool.type === app.state.preferredSelectionTool.type,
+              ) || SELECTION_TOOLS[0]
+            }
+            fillable={activeTool.type === "selection"}
+            onOpenChange={onSelectionPopoverOpenChange}
+          />
+        ),
+      });
+      continue;
+    }
 
-                if (value === "selection") {
-                  if (app.state.activeTool.type === "selection") {
-                    app.setActiveTool({ type: "lasso" });
-                  } else {
-                    app.setActiveTool({ type: "selection" });
-                  }
-                }
-              }}
-              onChange={() => {
-                if (app.state.activeTool.type !== value) {
-                  trackEvent("toolbar", value, "ui");
-                }
-                app.setActiveTool({ type: value });
+    // Group shapes (rectangle/diamond/ellipse) into a single popover
+    if (SHAPE_TYPES.has(value as string) && isCompactStylesPanel) {
+      if (renderedShapePopover.current) {
+        continue;
+      }
+      renderedShapePopover.current = true;
+      renderedEntries.push({
+        slotId: "shapes",
+        node: (
+          <ToolPopover
+            key="shape-popover"
+            app={app}
+            options={SHAPE_TOOLS}
+            activeTool={activeTool}
+            defaultOption={lastActiveShape}
+            namePrefix="shapeType"
+            title={capitalizeString(t("toolBar.rectangle"))}
+            data-testid="toolbar-shapes"
+            onToolChange={(type: string) => {
+              setLastActiveShape(type);
+              app.setActiveTool({ type: type as any });
+            }}
+            displayedOption={
+              SHAPE_TOOLS.find((t) => t.type === (lastActiveShape as string)) ||
+              SHAPE_TOOLS[0]
+            }
+            fillable={false}
+          />
+        ),
+      });
+      continue;
+    }
 
-                // Apply the pen detection captured on pointer-down now that the
-                // tool is selected. rAF keeps the resulting re-render out of the
-                // `change` event itself. We rely on the pointer-down detection
-                // rather than this handler's pointerType because the latter is
-                // unreliable on iOS (its backing ref is cleared before the
-                // delayed click fires).
-                if (pendingPenDetectionRef.current) {
-                  pendingPenDetectionRef.current = false;
-                  requestAnimationFrame(() => app.detectPen());
-                }
-              }}
-            />
-          );
-        },
-      )}
-      {app.props.renderToolbarExtra?.(false, app.state)}
+    // Group linear tools (arrow/line) into a single popover
+    if (LINEAR_TYPES.has(value as string) && isCompactStylesPanel) {
+      if (renderedLinearPopover.current) {
+        continue;
+      }
+      renderedLinearPopover.current = true;
+      renderedEntries.push({
+        slotId: "linear",
+        node: (
+          <ToolPopover
+            key="linear-popover"
+            app={app}
+            options={LINEAR_TOOLS}
+            activeTool={activeTool}
+            defaultOption={lastActiveLinear}
+            namePrefix="linearType"
+            title={capitalizeString(
+              t(lastActiveLinear === "line" ? "toolBar.line" : "toolBar.arrow"),
+            )}
+            data-testid="toolbar-linear"
+            onToolChange={(type: string) => {
+              setLastActiveLinear(type);
+              app.setActiveTool({ type: type as any });
+            }}
+            displayedOption={
+              LINEAR_TOOLS.find(
+                (t) => t.type === (lastActiveLinear as string),
+              ) || LINEAR_TOOLS[0]
+            }
+            fillable
+          />
+        ),
+      });
+      continue;
+    }
+
+    // Group freedraw tools (pencil/highlighter) into a single popover
+    if (value === "freedraw" && isCompactStylesPanel) {
+      if (renderedFreedrawPopover.current) {
+        continue;
+      }
+      renderedFreedrawPopover.current = true;
+      renderedEntries.push({
+        slotId: "freedraw",
+        node: (
+          <ToolPopover
+            key="freedraw-popover"
+            app={app}
+            options={FREEDRAW_TOOLS}
+            activeTool={{
+              type:
+                activeTool.type === "freedraw"
+                  ? preferredFreedraw
+                  : activeTool.type,
+            }}
+            defaultOption={preferredFreedraw}
+            namePrefix="freedrawType"
+            title={capitalizeString(t("toolBar.freedraw"))}
+            data-testid="toolbar-freedraw"
+            onToolChange={(type: string) => {
+              const isHighlighter = type === "highlighter";
+              app.setHighlighterMode(isHighlighter);
+              app.setActiveTool({ type: "freedraw" });
+            }}
+            onSelect={(type: string) => {
+              trackEvent("toolbar", type, "ui");
+              const isHighlighter = type === "highlighter";
+              app.setHighlighterMode(isHighlighter);
+              app.setActiveTool({ type: "freedraw" });
+            }}
+            displayedOption={
+              FREEDRAW_TOOLS.find((t) => t.type === preferredFreedraw) ||
+              FREEDRAW_TOOLS[0]
+            }
+          />
+        ),
+      });
+      continue;
+    }
+
+    renderedEntries.push({
+      slotId,
+      node: (
+        <ToolButton
+          className={clsx("Shape", { fillable })}
+          key={value}
+          type="radio"
+          icon={icon}
+          checked={activeTool.type === value}
+          name="editor-current-shape"
+          title={
+            shortcut
+              ? `${capitalizeString(label)} — ${shortcut}`
+              : capitalizeString(label)
+          }
+          keyBindingLabel={keybindingLabel}
+          aria-label={capitalizeString(label)}
+          aria-keyshortcuts={shortcutKeys.join(" ") || undefined}
+          data-testid={`toolbar-${value}`}
+          onPointerDown={({ pointerType }) => {
+            // Detect the pen here (pointerType is reliable on pointer-down)
+            // but DON'T enable pen mode yet: calling setState mid-gesture
+            // re-renders the controlled radio and, on iOS/iPadOS, aborts
+            // the ensuing click so the tool isn't selected on the first pen
+            // tap. Defer it until the tap's `change` has committed (below).
+            if (!app.state.penDetected && pointerType === "pen") {
+              pendingPenDetectionRef.current = true;
+            }
+
+            if (value === "selection") {
+              if (app.state.activeTool.type === "selection") {
+                app.setActiveTool({ type: "lasso" });
+              } else {
+                app.setActiveTool({ type: "selection" });
+              }
+            }
+          }}
+          onChange={() => {
+            if (app.state.activeTool.type !== value) {
+              trackEvent("toolbar", value, "ui");
+            }
+            app.setActiveTool({ type: value });
+
+            // Apply the pen detection captured on pointer-down now that the
+            // tool is selected. rAF keeps the resulting re-render out of the
+            // `change` event itself. We rely on the pointer-down detection
+            // rather than this handler's pointerType because the latter is
+            // unreliable on iOS (its backing ref is cleared before the
+            // delayed click fires).
+            if (pendingPenDetectionRef.current) {
+              pendingPenDetectionRef.current = false;
+              requestAnimationFrame(() => app.detectPen());
+            }
+          }}
+        />
+      ),
+    });
+  }
+
+  const showFormula = !configuredTools || configuredTools.includes("formula");
+  const showExtra = !configuredTools || configuredTools.includes("extra");
+
+  if (showFormula && app.props.renderToolbarExtra) {
+    renderedEntries.push({
+      slotId: "formula",
+      node: (
+        <Fragment key="host-extra">
+          {app.props.renderToolbarExtra(false, app.state)}
+        </Fragment>
+      ),
+    });
+  }
+
+  const extraToolsNode = showExtra ? (
+    <Fragment key="extra-tools">
       <div className="App-toolbar__divider" />
-
       <DropdownMenu open={isExtraToolsMenuOpen}>
         <DropdownMenu.Trigger
           className={clsx("App-toolbar__extra-tools-trigger", {
@@ -1605,6 +1680,31 @@ export const ShapesSwitcher = ({
           )}
         </DropdownMenu.Content>
       </DropdownMenu>
+    </Fragment>
+  ) : null;
+
+  if (configuredTools) {
+    const orderedNodes = [...renderedEntries].sort((a, b) => {
+      const ia = a.slotId
+        ? configuredTools.indexOf(a.slotId)
+        : Number.MAX_SAFE_INTEGER;
+      const ib = b.slotId
+        ? configuredTools.indexOf(b.slotId)
+        : Number.MAX_SAFE_INTEGER;
+      return ia - ib;
+    });
+    return (
+      <>
+        {orderedNodes.map((entry) => entry.node)}
+        {extraToolsNode}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {renderedEntries.map((entry) => entry.node)}
+      {extraToolsNode}
     </>
   );
 };

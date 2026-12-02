@@ -72,6 +72,7 @@ import type {
   BinaryFiles,
   UIAppState,
   AppClassProperties,
+  ToolbarConfig,
 } from "../types";
 
 interface LayerUIProps {
@@ -97,6 +98,7 @@ interface LayerUIProps {
   /** sdamex: режим маркера (переменная модуля App) — чтобы areEqual его видел */
   isHighlighterMode: boolean;
   isCollaborating: boolean;
+  toolbarConfig?: ToolbarConfig;
   generateLinkForSelection?: AppProps["generateLinkForSelection"];
 }
 
@@ -144,6 +146,7 @@ const LayerUI = ({
   app,
   isHighlighterMode,
   isCollaborating,
+  toolbarConfig,
   generateLinkForSelection,
 }: LayerUIProps) => {
   const editorInterface = useEditorInterface();
@@ -307,91 +310,142 @@ const LayerUI = ({
             </div>
           </Stack.Col>
           {!appState.viewModeEnabled &&
-            appState.openDialog?.name !== "elementLinkSelector" && (
-              <Section heading="shapes" className="shapes-section">
-                {(heading: React.ReactNode) => (
-                  <div style={{ position: "relative" }}>
-                    {renderWelcomeScreen && (
-                      <tunnels.WelcomeScreenToolbarHintTunnel.Out />
-                    )}
-                    <Stack.Col gap={spacing.toolbarColGap} align="start">
-                      <Stack.Row
-                        gap={spacing.toolbarRowGap}
-                        className={clsx("App-toolbar-container", {
-                          "zen-mode": appState.zenModeEnabled,
-                        })}
-                      >
-                        <Island
-                          padding={spacing.islandPadding}
-                          className={clsx("App-toolbar", {
+            !toolbarConfig?.collapsed &&
+            appState.openDialog?.name !== "elementLinkSelector" &&
+            (() => {
+              const toolbarEdge = toolbarConfig?.edge ?? "top";
+              const isVerticalToolbar =
+                toolbarEdge === "left" || toolbarEdge === "right";
+              const configuredTools =
+                toolbarConfig?.tools && toolbarConfig.tools.length > 0
+                  ? toolbarConfig.tools
+                  : null;
+              const showLockButton =
+                !configuredTools || configuredTools.includes("lock");
+              const startSlot = toolbarConfig?.renderStart?.(false, appState);
+              const endSlot = toolbarConfig?.renderEnd?.(false, appState);
+              const ToolbarInnerStack = isVerticalToolbar
+                ? Stack.Col
+                : Stack.Row;
+
+              return (
+                <Section
+                  heading="shapes"
+                  className={clsx("shapes-section", {
+                    "shapes-section--vertical": isVerticalToolbar,
+                  })}
+                  data-toolbar-edge={toolbarEdge}
+                  data-fork-toolbar-v2={toolbarConfig ? "true" : undefined}
+                >
+                  {(heading: React.ReactNode) => (
+                    <div style={{ position: "relative" }}>
+                      {renderWelcomeScreen && (
+                        <tunnels.WelcomeScreenToolbarHintTunnel.Out />
+                      )}
+                      <Stack.Col gap={spacing.toolbarColGap} align="start">
+                        <Stack.Row
+                          gap={spacing.toolbarRowGap}
+                          className={clsx("App-toolbar-container", {
                             "zen-mode": appState.zenModeEnabled,
-                            "App-toolbar--compact": isCompactStylesPanel,
+                            "App-toolbar-container--vertical":
+                              isVerticalToolbar,
                           })}
-                          data-viewport-ui="top"
                         >
-                          {!isSelectionPopoverOpen && (
-                            <HintViewer
-                              appState={appState}
-                              isMobile={editorInterface.formFactor === "phone"}
-                              editorInterface={editorInterface}
-                              app={app}
-                            />
-                          )}
-                          {heading}
-                          <Stack.Row gap={spacing.toolbarInnerRowGap}>
-                            <PenModeButton
-                              zenModeEnabled={appState.zenModeEnabled}
-                              checked={appState.penMode}
-                              onChange={() => onPenModeToggle(null)}
-                              title={t("toolBar.penMode")}
-                              penDetected={appState.penDetected}
-                            />
-                            <LockButton
-                              checked={appState.activeTool.locked}
-                              onChange={onLockToggle}
-                              title={t("toolBar.lock")}
-                            />
-
-                            <div className="App-toolbar__divider" />
-
-                            <ShapesSwitcher
-                              setAppState={setAppState}
-                              activeTool={appState.activeTool}
-                              UIOptions={UIOptions}
-                              app={app}
-                              isHighlighterMode={isHighlighterMode}
-                              onSelectionPopoverOpenChange={
-                                setIsSelectionPopoverOpen
-                              }
-                            />
-                          </Stack.Row>
-                        </Island>
-                        {isCollaborating && (
                           <Island
-                            style={{
-                              marginLeft: spacing.collabMarginLeft,
-                              alignSelf: "center",
-                              height: "fit-content",
-                            }}
+                            padding={spacing.islandPadding}
+                            className={clsx("App-toolbar", {
+                              "zen-mode": appState.zenModeEnabled,
+                              "App-toolbar--compact": isCompactStylesPanel,
+                              "App-toolbar--vertical": isVerticalToolbar,
+                            })}
+                            data-viewport-ui={
+                              toolbarEdge === "top" || toolbarEdge === "bottom"
+                                ? toolbarEdge
+                                : undefined
+                            }
+                            data-toolbar-edge={toolbarEdge}
+                            data-fork-toolbar-v2={
+                              toolbarConfig ? "true" : undefined
+                            }
                           >
-                            <LaserPointerButton
-                              title={t("toolBar.laser")}
-                              checked={
-                                appState.activeTool.type === TOOL_TYPE.laser
-                              }
-                              onChange={() =>
-                                app.setActiveTool({ type: TOOL_TYPE.laser })
-                              }
-                              isMobile
-                            />
+                            {!isSelectionPopoverOpen && !isVerticalToolbar && (
+                              <HintViewer
+                                appState={appState}
+                                isMobile={
+                                  editorInterface.formFactor === "phone"
+                                }
+                                editorInterface={editorInterface}
+                                app={app}
+                              />
+                            )}
+                            {heading}
+                            <ToolbarInnerStack gap={spacing.toolbarInnerRowGap}>
+                              {startSlot}
+                              <PenModeButton
+                                zenModeEnabled={appState.zenModeEnabled}
+                                checked={appState.penMode}
+                                onChange={() => onPenModeToggle(null)}
+                                title={t("toolBar.penMode")}
+                                penDetected={appState.penDetected}
+                              />
+                              {showLockButton && (
+                                <LockButton
+                                  checked={appState.activeTool.locked}
+                                  onChange={onLockToggle}
+                                  title={t("toolBar.lock")}
+                                />
+                              )}
+
+                              {showLockButton && (
+                                <div className="App-toolbar__divider" />
+                              )}
+
+                              <ShapesSwitcher
+                                setAppState={setAppState}
+                                activeTool={appState.activeTool}
+                                UIOptions={UIOptions}
+                                app={app}
+                                isHighlighterMode={isHighlighterMode}
+                                toolbarConfig={toolbarConfig}
+                                onSelectionPopoverOpenChange={
+                                  setIsSelectionPopoverOpen
+                                }
+                              />
+                              {endSlot && (
+                                <>
+                                  <div className="App-toolbar__divider" />
+                                  {endSlot}
+                                </>
+                              )}
+                            </ToolbarInnerStack>
                           </Island>
-                        )}
-                      </Stack.Row>
-                    </Stack.Col>
-                  </div>
-                )}
-              </Section>
-            )}
+                          {isCollaborating && (
+                            <Island
+                              style={{
+                                marginLeft: spacing.collabMarginLeft,
+                                alignSelf: "center",
+                                height: "fit-content",
+                              }}
+                            >
+                              <LaserPointerButton
+                                title={t("toolBar.laser")}
+                                checked={
+                                  appState.activeTool.type === TOOL_TYPE.laser
+                                }
+                                onChange={() =>
+                                  app.setActiveTool({ type: TOOL_TYPE.laser })
+                                }
+                                isMobile
+                              />
+                            </Island>
+                          )}
+                        </Stack.Row>
+                      </Stack.Col>
+                    </div>
+                  )}
+                </Section>
+              );
+            })()}
           <div
             className={clsx(
               "layer-ui__wrapper__top-right zen-mode-transition",
@@ -561,6 +615,7 @@ const LayerUI = ({
           renderSidebars={renderSidebars}
           renderWelcomeScreen={renderWelcomeScreen}
           UIOptions={UIOptions}
+          toolbarConfig={toolbarConfig}
         />
       )}
       {editorInterface.formFactor !== "phone" && (

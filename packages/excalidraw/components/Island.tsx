@@ -3,7 +3,7 @@ import clsx from "clsx";
 
 import "./Island.scss";
 
-import type { ViewportUIDock, ViewportUIName } from "../types";
+import type { ToolbarEdge, ViewportUIDock, ViewportUIName } from "../types";
 
 type IslandProps = {
   children: React.ReactNode;
@@ -16,6 +16,8 @@ type IslandProps = {
   /** identifies the surface so `getViewportOffsets` can reserve space for
    * it while hidden (see {@link ViewportUIName}) */
   "data-viewport-ui-name"?: ViewportUIName;
+  "data-toolbar-edge"?: ToolbarEdge;
+  "data-fork-toolbar-v2"?: "true";
 };
 
 export const Island = React.forwardRef<HTMLDivElement, IslandProps>(
@@ -27,6 +29,8 @@ export const Island = React.forwardRef<HTMLDivElement, IslandProps>(
       style,
       "data-viewport-ui": viewportUI,
       "data-viewport-ui-name": viewportUIName,
+      "data-toolbar-edge": toolbarEdge,
+      "data-fork-toolbar-v2": forkToolbarV2,
     },
     ref,
   ) => (
@@ -35,6 +39,8 @@ export const Island = React.forwardRef<HTMLDivElement, IslandProps>(
       style={{ "--padding": padding, ...style }}
       data-viewport-ui={viewportUI}
       data-viewport-ui-name={viewportUIName}
+      data-toolbar-edge={toolbarEdge}
+      data-fork-toolbar-v2={forkToolbarV2}
       ref={ref}
     >
       {children}

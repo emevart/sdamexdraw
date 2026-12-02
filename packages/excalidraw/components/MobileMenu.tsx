@@ -21,6 +21,7 @@ import type {
   AppClassProperties,
   AppProps,
   AppState,
+  ToolbarConfig,
   UIAppState,
 } from "../types";
 import type { JSX } from "react";
@@ -48,6 +49,7 @@ type MobileMenuProps = {
   UIOptions: AppProps["UIOptions"];
   app: AppClassProperties;
   isHighlighterMode: boolean;
+  toolbarConfig?: ToolbarConfig;
 };
 
 export const MobileMenu = ({
@@ -63,6 +65,7 @@ export const MobileMenu = ({
   UIOptions,
   app,
   isHighlighterMode,
+  toolbarConfig,
   onPenModeToggle,
 }: MobileMenuProps) => {
   const { WelcomeScreenCenterTunnel, MainMenuTunnel } = useTunnels();
@@ -125,6 +128,7 @@ export const MobileMenu = ({
         onHandToolToggle={onHandToolToggle}
         setAppState={setAppState}
         renderAction={actionManager.renderAction}
+        toolbarConfig={toolbarConfig}
       />
     );
   };
@@ -138,13 +142,20 @@ export const MobileMenu = ({
         {renderWelcomeScreen && <WelcomeScreenCenterTunnel.Out />}
       </div>
 
-      {!appState.viewModeEnabled && (
+      {!appState.viewModeEnabled && !toolbarConfig?.collapsed && (
         <div
           className="App-bottom-bar"
           style={{
             marginBottom: SCROLLBAR_WIDTH + SCROLLBAR_MARGIN,
           }}
-          data-viewport-ui="bottom"
+          data-viewport-ui={
+            (toolbarConfig?.edge ?? "bottom") === "top" ||
+            (toolbarConfig?.edge ?? "bottom") === "bottom"
+              ? toolbarConfig?.edge ?? "bottom"
+              : "side"
+          }
+          data-toolbar-edge={toolbarConfig?.edge ?? "bottom"}
+          data-fork-toolbar-v2={toolbarConfig ? "true" : undefined}
         >
           <Island className="App-toolbar">
             {!appState.viewModeEnabled &&

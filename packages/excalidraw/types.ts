@@ -654,6 +654,38 @@ export type OnExportProgress = {
   progress?: number;
 };
 
+/**
+ * sdamex: host-controlled toolbar layout, visibility, ordering, edge docking,
+ * and leading/trailing slots (board panels v2).
+ */
+export type ToolbarEdge = "top" | "bottom" | "left" | "right";
+
+export type ToolbarToolId =
+  | "lock"
+  | "hand"
+  | "selection"
+  | "freedraw"
+  | "eraser"
+  | "shapes"
+  | "linear"
+  | "text"
+  | "formula"
+  | "insert"
+  | "extra";
+
+export type ToolbarConfig = {
+  /** Visible tools in display order (omitted or empty keeps default order). */
+  tools?: readonly ToolbarToolId[];
+  /** Edge to which the toolbar is docked (default: "top" on desktop, "bottom" on phone). */
+  edge?: ToolbarEdge;
+  /** When true, the expanded toolbar is hidden (host renders its collapsed button). */
+  collapsed?: boolean;
+  /** Optional leading slot inside the toolbar island (e.g. drag grip handle). */
+  renderStart?: (isMobile: boolean, appState: UIAppState) => React.ReactNode;
+  /** Optional trailing slot inside the toolbar island (e.g. collapse button). */
+  renderEnd?: (isMobile: boolean, appState: UIAppState) => React.ReactNode;
+};
+
 export interface ExcalidrawProps {
   className?: string;
   onChange?: (
@@ -742,6 +774,8 @@ export interface ExcalidrawProps {
     isMobile: boolean,
     appState: UIAppState,
   ) => JSX.Element | null;
+  /** sdamex: configurable toolbar composition, edge docking, collapse and slots. */
+  toolbarConfig?: ToolbarConfig;
   langCode?: Language["code"];
   viewModeEnabled?: boolean;
   zenModeEnabled?: boolean;

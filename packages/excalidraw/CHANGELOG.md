@@ -11,7 +11,13 @@ The change should be grouped under one of the below section and must contain PR 
 Please add the latest change on the top under the correct section.
 -->
 
-## 0.30.19 (2026-12-02)
+## 0.30.20 (2026-12-02)
+
+### Fixes
+
+- Проверка типов сборки: `coarsePointerStyles.test.ts` (типы `sass` 1.51 вне `exports`), CSS-переменные в `style` у `StrokeWidthRange`, `pointerType` при перетаскивании вершины каркаса в `App.tsx`. Выпуск 0.30.19 не опубликован из-за этих ошибок; его изменения ниже входят в 0.30.20.
+
+## 0.30.19 (2026-12-02, не опубликован)
 
 ### Fixes
 

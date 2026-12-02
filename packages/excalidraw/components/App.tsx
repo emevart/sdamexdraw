@@ -12381,7 +12381,7 @@ class App extends React.Component<AppProps, AppState> {
           const hitVertex = this.getSelectedWireframeVertexAtPosition(
             pointerDownState.origin.x,
             pointerDownState.origin.y,
-            event.pointerType,
+            event.pointerType as PointerType,
             selectedElements,
             wireframeGroupId,
           );

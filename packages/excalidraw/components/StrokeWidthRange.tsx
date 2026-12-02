@@ -1,5 +1,7 @@
 import "./StrokeWidthRange.scss";
 
+import type { CSSProperties } from "react";
+
 // Squiggle wave path (centered, with padding from edges so thick strokes don't clip)
 const SQUIGGLE_PATH =
   "M16 28 C24 28, 28 12, 36 12 C44 12, 48 28, 56 28 C64 28, 68 12, 76 12 C80 12, 84 20, 84 20";
@@ -51,10 +53,12 @@ export const StrokeWidthRange = ({
       </div>
       <div
         className="stroke-width-range__slider"
-        style={{
-          "--stroke-width-progress": `${ratio * 100}%`,
-          "--stroke-width-thumb-offset": 0.5 - ratio,
-        }}
+        style={
+          {
+            "--stroke-width-progress": `${ratio * 100}%`,
+            "--stroke-width-thumb-offset": 0.5 - ratio,
+          } as CSSProperties
+        }
       >
         <input
           type="range"

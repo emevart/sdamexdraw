@@ -292,9 +292,31 @@
 }
 
 @media (pointer: coarse) {
-  .excalidraw .dropdown-menu-container .dropdown-menu-item {
+  .excalidraw .dropdown-menu-container .dropdown-menu-item,
+  .excalidraw .dropdown-menu-container .dropdown-menu-item-bare {
     min-width: 44px;
     height: auto;
     min-height: 44px;
+  }
+
+  .excalidraw .dropdown-menu-container .dropdown-menu-item-bare {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+
+    .dropdown-menu-item__text {
+      flex: 1 1 auto;
+      width: auto;
+    }
+
+    .RadioGroup {
+      flex-wrap: wrap;
+    }
+
+    .RadioGroup__choice {
+      box-sizing: border-box;
+      min-width: 44px;
+      min-height: 44px;
+      height: auto;
+    }
   }
 }

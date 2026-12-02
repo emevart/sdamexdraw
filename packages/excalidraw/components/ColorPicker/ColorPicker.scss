@@ -517,6 +517,15 @@
     }
   }
   @media (pointer: coarse) {
+    .color-picker-container:not(.color-picker-container--no-top-picks) {
+      grid-template-columns: minmax(0, 1fr) 20px 44px;
+    }
+
+    .color-picker-container--no-top-picks,
+    .color-picker__top-picks {
+      flex-wrap: wrap;
+    }
+
     .color-picker-content--default {
       grid-template-columns: repeat(5, 44px);
     }
@@ -526,6 +535,10 @@
     .color-picker-swatch {
       min-width: 44px;
       min-height: 44px;
+    }
+
+    .color-picker__button:hover:not(.active):not(.color-picker__button--large) {
+      transform: none;
     }
   }
 }

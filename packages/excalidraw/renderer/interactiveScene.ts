@@ -95,7 +95,12 @@ import {
   getTextAutoResizeHandle,
   getTextBoxPadding,
 } from "../textAutoResizeHandle";
-import { isWireframeGroup, getWireframeVertices } from "../shapePresets";
+import {
+  getVisibleWireframeVertices,
+  getWireframeVertexRadii,
+  isWireframeGroup,
+  shouldShowLinearElementPoints,
+} from "../shapePresets";
 
 import {
   bootstrapCanvas,
@@ -232,14 +237,19 @@ const renderWireframeVertexHandles = (
   groupId: string,
   allElements: readonly ExcalidrawElement[],
   elementsMap: ElementsMap,
+  transformHandles: TransformHandles,
   hoveredVertexId: string | null,
 ) => {
-  const vertices = getWireframeVertices(groupId, allElements, elementsMap);
-  const radius =
-    LinearElementEditor.POINT_HANDLE_SIZE / 2 / appState.zoom.value;
-  const hoverRadius = radius * 1.4;
+  const vertices = getVisibleWireframeVertices(
+    groupId,
+    allElements,
+    elementsMap,
+    appState.zoom,
+    transformHandles,
+  );
+  const { radius, hoverRadius } = getWireframeVertexRadii(appState.zoom);
 
-  for (const vertex of vertices.values()) {
+  for (const vertex of vertices) {
     const [x, y] = vertex.globalPoint;
     const isHovered = vertex.vertexId === hoveredVertexId;
 
@@ -2003,7 +2013,7 @@ InteractiveSceneRenderConfig): {
     // render selected linear element points
     if (
       isSingleLinearElementSelected &&
-      !(isLineElement(selectedElements[0]) && selectedElements[0].polygon) &&
+      shouldShowLinearElementPoints(selectedElements[0]) &&
       appState.selectedLinearElement?.elementId === selectedElements[0].id &&
       !selectedElements[0].locked
     ) {
@@ -2221,6 +2231,7 @@ InteractiveSceneRenderConfig): {
           wireframeGroupId,
           selectedElements,
           elementsMap,
+          transformHandles,
           app.hoveredWireframeVertexId ?? null,
         );
       }

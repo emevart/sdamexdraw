@@ -104,10 +104,11 @@
     .mobile-toolbar .ToolIcon,
     .mobile-toolbar-undo .ToolIcon,
     .mobile-toolbar .App-toolbar__extra-tools-trigger--mobile {
+      box-sizing: border-box;
       min-width: 44px;
       min-height: 44px;
-      width: 44px !important;
-      height: 44px !important;
+      flex-shrink: 0;
+      justify-content: center;
     }
   }
 }

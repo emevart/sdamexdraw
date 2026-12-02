@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.30.22] - 2026-12-02
+
 ### Добавлено
 
 - Настраиваемая панель инструментов `toolbarConfig` (`edge`: `top | bottom | left | right`, `collapsed`, `tools`, `renderToolbarHandle`, `renderCollapsedTrigger`) для десктопной и мобильной панелей, вертикальная раскладка у левого/правого края, позиционирование подсказок от края панели и обновлённые токены `ContextMenu`, `Island`, `Tooltip` (`sdamex/billion-dollars#10046`, `#10047`).

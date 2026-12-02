@@ -11,6 +11,12 @@ The change should be grouped under one of the below section and must contain PR 
 Please add the latest change on the top under the correct section.
 -->
 
+## 0.30.22 (2026-12-02)
+
+### Features
+
+- Панели доски v2 (`sdamex/billion-dollars#10046`, `#10047`, PR #39): опциональный проп `toolbarConfig` (`edge`: `top | bottom | left | right`, `collapsed`, `tools`, `renderToolbarHandle`, `renderCollapsedTrigger`) для десктопной и мобильной панелей, вертикальная раскладка, сторона `Tooltip` от края панели, токены `ContextMenu`/`Island`/`Tooltip` и сохранение `data-viewport-ui`.
+
 ## 0.30.21 (2026-12-02)
 
 ### Fixes

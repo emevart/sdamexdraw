@@ -235,6 +235,12 @@
         background-color: var(--button-hover-bg);
       }
 
+      // wraps the host's control only to keep its keys from the item: no box
+      .dropdown-menu-item__slot-content {
+        display: contents;
+        min-height: inherit;
+      }
+
       .excalidraw-tooltip-wrapper,
       .ToolIcon,
       button {

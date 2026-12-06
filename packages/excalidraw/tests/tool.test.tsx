@@ -70,16 +70,36 @@ describe("setActiveTool()", () => {
     expect(h.state.activeTool.customType).toBe("comment");
   });
 
-  it("shows visible names and group headings in the shape picker", () => {
+  it("shows visible names in the shapes group", () => {
     const trigger = document.querySelector<HTMLElement>(
       '.App-toolbar [data-testid="toolbar-shapes"]',
     );
     expect(trigger).not.toBeNull();
-    fireEvent.pointerDown(trigger!);
-    const popover = document.querySelector(".tool-popover-content");
-    expect(popover?.textContent).toContain("Flat");
-    expect(popover?.textContent).toContain("3D");
-    expect(popover?.textContent).toContain("Rectangle");
+    // First click activates the shapes group, second click opens its flyout.
+    fireEvent.click(trigger!);
+    fireEvent.click(trigger!);
+
+    const flyout = document.querySelector<HTMLElement>(
+      '.toolbar-group-flyout[data-testid="toolbar-group-shapes"]',
+    );
+    expect(flyout).not.toBeNull();
+    expect(
+      flyout!
+        .querySelector('[data-testid="toolbar-rectangle"]')
+        ?.getAttribute("aria-label"),
+    ).toBe("Rectangle");
+
+    const moreShapesButton = flyout!.querySelector<HTMLElement>(
+      '[data-testid="toolbar-more-shapes"]',
+    );
+    expect(moreShapesButton).not.toBeNull();
+    fireEvent.click(moreShapesButton!);
+
+    const captions = Array.from(
+      flyout!.querySelectorAll<HTMLElement>(".toolbar-group-flyout__caption"),
+    ).map((el) => el.textContent);
+    expect(captions).toContain("Triangle");
+    expect(captions).toContain("Cone");
   });
 
   it("honors the host's hintsEnabled state", () => {
@@ -90,84 +110,98 @@ describe("setActiveTool()", () => {
     expect(document.querySelector(".HintViewer")).not.toBeNull();
   });
 
-  it("hides canvas hints while the selection picker is open", () => {
-    const selectionTrigger = document.querySelector<HTMLElement>(
-      '.App-toolbar [data-testid="toolbar-selection"]',
-    );
+  it("hides canvas hints while the selection group is open", () => {
+    const getSelectionFlyout = () =>
+      document.querySelector<HTMLElement>(
+        '.toolbar-group-flyout[data-testid="toolbar-group-selection"]',
+      );
+    const getSelectionTrigger = () =>
+      document.querySelector<HTMLElement>(
+        '.App-toolbar [data-testid="toolbar-selection"]',
+      );
 
+    const selectionTrigger = getSelectionTrigger();
     expect(selectionTrigger).not.toBeNull();
     expect(document.querySelector(".HintViewer")).not.toBeNull();
 
-    fireEvent.pointerDown(selectionTrigger!);
+    // Selection is already active, so a single click opens the group flyout.
+    fireEvent.click(selectionTrigger!);
 
-    expect(document.querySelector(".tool-popover-content")).not.toBeNull();
+    expect(getSelectionFlyout()).not.toBeNull();
     expect(document.querySelector(".HintViewer")).toBeNull();
 
     fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
 
-    expect(document.querySelector(".tool-popover-content")).toBeNull();
+    expect(getSelectionFlyout()).toBeNull();
     expect(document.querySelector(".HintViewer")).not.toBeNull();
 
-    fireEvent.pointerDown(selectionTrigger!);
+    fireEvent.click(selectionTrigger!);
 
-    expect(document.querySelector(".tool-popover-content")).not.toBeNull();
+    expect(getSelectionFlyout()).not.toBeNull();
     expect(document.querySelector(".HintViewer")).toBeNull();
 
-    fireEvent.pointerDown(selectionTrigger!);
+    fireEvent.click(selectionTrigger!);
 
-    expect(document.querySelector(".tool-popover-content")).toBeNull();
+    expect(getSelectionFlyout()).toBeNull();
     expect(document.querySelector(".HintViewer")).not.toBeNull();
 
-    fireEvent.pointerDown(selectionTrigger!);
+    // Lasso lives in "More" in toolbar v2; switch to lasso there and return
+    // to selection via the selection group.
+    fireEvent.click(selectionTrigger!);
+    expect(getSelectionFlyout()).not.toBeNull();
 
-    const selectionPopover = document.querySelector(".tool-popover-content");
-    const lassoOption = selectionPopover?.querySelector<HTMLElement>(
+    const extraTrigger = document.querySelector<HTMLElement>(
+      '.App-toolbar [data-testid="toolbar-extra"]',
+    );
+    expect(extraTrigger).not.toBeNull();
+    fireEvent.click(extraTrigger!);
+
+    const lassoOption = document.querySelector<HTMLElement>(
       '[data-testid="toolbar-lasso"]',
     );
-
     expect(lassoOption).not.toBeNull();
-
     fireEvent.click(lassoOption!);
+
     expect(h.state.activeTool.type).toBe("lasso");
-    expect(document.querySelector(".tool-popover-content")).toBeNull();
+    expect(getSelectionFlyout()).toBeNull();
 
-    const lassoTrigger = document.querySelector<HTMLElement>(
-      '.App-toolbar [data-testid="toolbar-selection"]',
+    const restoredSelectionTrigger = getSelectionTrigger();
+    expect(restoredSelectionTrigger).not.toBeNull();
+    fireEvent.click(restoredSelectionTrigger!);
+
+    expect(h.state.activeTool.type).toBe("selection");
+    expect(getSelectionFlyout()).toBeNull();
+    expect(document.querySelector(".HintViewer")).not.toBeNull();
+
+    // Selecting the active item inside the open group closes it and restores hints.
+    fireEvent.click(restoredSelectionTrigger!);
+    expect(getSelectionFlyout()).not.toBeNull();
+    expect(document.querySelector(".HintViewer")).toBeNull();
+
+    const selectionOption = getSelectionFlyout()!.querySelector<HTMLElement>(
+      '[data-testid="toolbar-selection-option"]',
     );
-
-    expect(lassoTrigger).not.toBeNull();
-
-    fireEvent.pointerDown(lassoTrigger!);
-
-    const selectionOption = document.querySelector<HTMLElement>(
-      '.tool-popover-content [data-testid="toolbar-selection-option"]',
-    );
-
     expect(selectionOption).not.toBeNull();
 
     fireEvent.click(selectionOption!);
     expect(h.state.activeTool.type).toBe("selection");
-    expect(document.querySelector(".tool-popover-content")).toBeNull();
+    expect(getSelectionFlyout()).toBeNull();
     expect(document.querySelector(".HintViewer")).not.toBeNull();
 
-    const restoredSelectionTrigger = document.querySelector<HTMLElement>(
-      '.App-toolbar [data-testid="toolbar-selection"]',
-    );
-
-    fireEvent.pointerDown(restoredSelectionTrigger!);
+    // Clicking on the canvas closes the open group and restores hints.
+    fireEvent.click(getSelectionTrigger()!);
+    expect(getSelectionFlyout()).not.toBeNull();
+    expect(document.querySelector(".HintViewer")).toBeNull();
 
     mouse.down(10, 10);
     mouse.up(10, 10);
 
-    expect(document.querySelector(".tool-popover-content")).toBeNull();
+    expect(getSelectionFlyout()).toBeNull();
     expect(document.querySelector(".HintViewer")).not.toBeNull();
 
-    const finalSelectionTrigger = document.querySelector<HTMLElement>(
-      '.App-toolbar [data-testid="toolbar-selection"]',
-    );
-
-    fireEvent.pointerDown(finalSelectionTrigger!);
-    expect(document.querySelector(".tool-popover-content")).not.toBeNull();
+    // Unmounting while the group is open must not trigger a React state update warning.
+    fireEvent.click(getSelectionTrigger()!);
+    expect(getSelectionFlyout()).not.toBeNull();
 
     const consoleErrorSpy = vi.spyOn(console, "error");
     unmountApp();
@@ -179,29 +213,35 @@ describe("setActiveTool()", () => {
     expect(hasStateUpdateWarning).toBe(false);
   });
 
-  it("keeps the picker open when focus moves outside after opening (browser click sequence)", () => {
+  it("keeps the group open when focus moves outside after opening (browser click sequence)", () => {
     const selectionTrigger = document.querySelector<HTMLElement>(
       '.App-toolbar [data-testid="toolbar-selection"]',
     );
 
     expect(selectionTrigger).not.toBeNull();
 
-    fireEvent.pointerDown(selectionTrigger!);
+    fireEvent.click(selectionTrigger!);
 
-    expect(document.querySelector(".tool-popover-content")).not.toBeNull();
+    expect(
+      document.querySelector(
+        '.toolbar-group-flyout[data-testid="toolbar-group-selection"]',
+      ),
+    ).not.toBeNull();
 
     // A real browser click on the trigger focuses the radio input inside the
     // trigger label, then App.setActiveTool() calls focusContainer() which
-    // moves focus to the .excalidraw container. Both land outside the popover
-    // content, so Radix's DismissableLayer would treat them as "focus outside"
-    // and dismiss the popup right after it opened. Reproduce that focus
-    // sequence: the picker must stay open.
+    // moves focus to the .excalidraw container. Reproduce that focus sequence:
+    // the open group must stay open.
     act(() => {
       selectionTrigger!.focus();
       fireEvent.focusIn(selectionTrigger!);
     });
 
-    expect(document.querySelector(".tool-popover-content")).not.toBeNull();
+    expect(
+      document.querySelector(
+        '.toolbar-group-flyout[data-testid="toolbar-group-selection"]',
+      ),
+    ).not.toBeNull();
 
     const excalidrawContainer =
       document.querySelector<HTMLElement>(".excalidraw");
@@ -213,10 +253,14 @@ describe("setActiveTool()", () => {
       fireEvent.focusIn(excalidrawContainer!);
     });
 
-    expect(document.querySelector(".tool-popover-content")).not.toBeNull();
+    expect(
+      document.querySelector(
+        '.toolbar-group-flyout[data-testid="toolbar-group-selection"]',
+      ),
+    ).not.toBeNull();
   });
 
-  it("keeps toolbar test ids unique while the selection picker is open (sdamex #3081)", () => {
+  it("keeps toolbar test ids unique while the selection group is open (sdamex #3081)", () => {
     const countSelectionIds = () =>
       document.querySelectorAll('[data-testid="toolbar-selection"]').length;
     const before = countSelectionIds();
@@ -224,16 +268,19 @@ describe("setActiveTool()", () => {
       '.App-toolbar [data-testid="toolbar-selection"]',
     );
 
-    fireEvent.pointerDown(selectionTrigger!);
+    expect(selectionTrigger).not.toBeNull();
+    fireEvent.click(selectionTrigger!);
 
-    const popover = document.querySelector(".tool-popover-content");
-    expect(popover).not.toBeNull();
+    const flyout = document.querySelector(
+      '.toolbar-group-flyout[data-testid="toolbar-group-selection"]',
+    );
+    expect(flyout).not.toBeNull();
     expect(countSelectionIds()).toBe(before);
     expect(
-      popover!.querySelector('[data-testid="toolbar-selection-option"]'),
+      flyout!.querySelector('[data-testid="toolbar-selection-option"]'),
     ).not.toBeNull();
     expect(
-      popover!.querySelector('[data-testid="toolbar-lasso"]'),
+      flyout!.querySelector('[data-testid="toolbar-hand"]'),
     ).not.toBeNull();
   });
 });

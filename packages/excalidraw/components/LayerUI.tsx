@@ -31,7 +31,6 @@ import {
   CompactShapeActions,
 } from "./Actions";
 import { LoadingMessage } from "./LoadingMessage";
-import { LockButton } from "./LockButton";
 import { MobileMenu } from "./MobileMenu";
 import { PasteChartDialog } from "./PasteChartDialog";
 import { Section } from "./Section";
@@ -42,7 +41,11 @@ import Footer from "./footer/Footer";
 import { isSidebarDockedAtom } from "./Sidebar/Sidebar";
 import MainMenu from "./main-menu/MainMenu";
 import { ActiveConfirmDialog } from "./ActiveConfirmDialog";
-import { useEditorInterface, useStylesPanelMode } from "./App";
+import {
+  useEditorInterface,
+  useExcalidrawContainer,
+  useStylesPanelMode,
+} from "./App";
 import { OverwriteConfirmDialog } from "./OverwriteConfirm/OverwriteConfirm";
 import { DefaultSidebar } from "./DefaultSidebar";
 import { TTDDialog } from "./TTDDialog/TTDDialog";
@@ -60,11 +63,14 @@ import { LaserPointerButton } from "./LaserPointerButton";
 import { Toast } from "./Toast";
 import {
   buildToolbarInsetStyle,
-  getStylesPanelPlacement,
   hasToolbarSlotContent,
   isVerticalToolbarEdge,
   STYLES_PANEL_MIN_HEIGHT,
 } from "./toolbarFit";
+import {
+  getToolbarFlyoutBounds,
+  getToolbarFlyoutPlacement,
+} from "./toolbarGroups";
 
 import "./LayerUI.scss";
 import "./Toolbar.scss";
@@ -159,8 +165,9 @@ const LayerUI = ({
   const editorInterface = useEditorInterface();
   const stylesPanelMode = useStylesPanelMode();
   const isCompactStylesPanel = stylesPanelMode === "compact";
-  const [isSelectionPopoverOpen, setIsSelectionPopoverOpen] =
-    React.useState(false);
+  // an open group of the toolbar hides the hint and the second level
+  const [isToolbarGroupOpen, setIsToolbarGroupOpen] = React.useState(false);
+  const { container: excalidrawContainer } = useExcalidrawContainer();
   const tunnels = useInitializeTunnels();
 
   const shapesSectionRef = React.useRef<HTMLElement | null>(null);
@@ -179,12 +186,6 @@ const LayerUI = ({
   const toolbarEdge = toolbarConfig?.edge ?? "top";
   const isVerticalToolbar = isVerticalToolbarEdge(toolbarEdge);
   const toolbarInsetStyle = buildToolbarInsetStyle(toolbarConfig?.insets);
-  const configuredDesktopTools =
-    toolbarConfig?.tools && toolbarConfig.tools.length > 0
-      ? toolbarConfig.tools
-      : null;
-  const showDesktopLockButton =
-    !configuredDesktopTools || configuredDesktopTools.includes("lock");
   // the desktop/tablet toolbar is mounted (see renderFixedSideContainer)
   const isDesktopToolbarShown =
     editorInterface.formFactor !== "phone" &&
@@ -276,20 +277,13 @@ const LayerUI = ({
       : 0;
 
     const penSize = appState.penDetected ? itemSize + gap : 0;
-    const lockSize = showDesktopLockButton ? itemSize + 9 + gap * 2 : 0;
     const slotGaps =
       (hasDesktopStartSlot ? gap : 0) + (hasDesktopEndSlot ? gap : 0);
 
     const availableSize = Math.max(
       0,
       Math.floor(
-        sectionHeight -
-          chrome -
-          startSize -
-          endSize -
-          penSize -
-          lockSize -
-          slotGaps,
+        sectionHeight - chrome - startSize - endSize - penSize - slotGaps,
       ),
     );
 
@@ -305,7 +299,6 @@ const LayerUI = ({
     hasDesktopEndSlot,
     hasDesktopStartSlot,
     isVerticalToolbar,
-    showDesktopLockButton,
   ]);
 
   React.useLayoutEffect(() => {
@@ -339,21 +332,25 @@ const LayerUI = ({
     toolbarEdge,
   ]);
 
-  // sdamex: the styles panel of the active tool or selection (top-left
-  // column) must not sit under the docked toolbar or the fork's collapsed
-  // trigger: measured, then shifted by a margin (getStylesPanelPlacement)
+  // sdamex: toolbar v2 -- the second level (properties of the active tool or
+  // the selection) stands at the panel, on the canvas side, opposite the
+  // active tool: right of a left panel, above a bottom one, under a top one,
+  // left of a right one (getToolbarFlyoutPlacement). No corner column any
+  // more. A collapsed panel docks it at the fork's expand trigger.
   const stylesPanelRef = React.useRef<HTMLDivElement | null>(null);
   const collapsedTriggerRef = React.useRef<HTMLDivElement | null>(null);
   const [stylesPanelPlacement, setStylesPanelPlacement] = React.useState<{
-    offsetLeft: number;
-    offsetTop: number;
-    maxHeight: number | null;
-  }>({ offsetLeft: 0, offsetTop: 0, maxHeight: null });
+    left: number;
+    top: number;
+    maxHeight: number;
+    side: "top" | "bottom" | "left" | "right";
+  } | null>(null);
   const stylesPanelMaxHeight = appState.height - 166;
   const hasCollapsedTrigger =
     !appState.viewModeEnabled &&
     !!toolbarConfig?.collapsed &&
     !!toolbarConfig.renderCollapsed;
+  const toolbarInsets = toolbarConfig?.insets;
 
   const measureStylesPanelPlacement = React.useCallback(() => {
     const panelEl = stylesPanelRef.current;
@@ -362,64 +359,81 @@ const LayerUI = ({
       : shapesSectionRef.current?.querySelector<HTMLElement>(".App-toolbar") ??
         null;
 
-    let next: {
-      offsetLeft: number;
-      offsetTop: number;
-      maxHeight: number | null;
-    } = { offsetLeft: 0, offsetTop: 0, maxHeight: null };
+    let next: typeof stylesPanelPlacement = null;
     if (panelEl && dockEl) {
-      // the margins in the DOM are ours: take them out to get the panel's
-      // natural place, so a re-measure does not drift
-      const appliedLeft = parseFloat(panelEl.style.marginLeft) || 0;
-      const appliedTop = parseFloat(panelEl.style.marginTop) || 0;
+      // the button of the active tool (its group too); a tool of "More"
+      // (laser, frame, lasso) docks at "More"
+      const anchorEl =
+        dockEl
+          .querySelector<HTMLElement>(
+            'input[name="editor-current-shape"]:checked',
+          )
+          ?.closest<HTMLElement>("label") ??
+        dockEl.querySelector<HTMLElement>(
+          ".App-toolbar__extra-tools-trigger--selected",
+        ) ??
+        dockEl;
+      const containerRect = excalidrawContainer?.getBoundingClientRect();
+      const bounds = getToolbarFlyoutBounds(containerRect);
+      // keep the host's top bar and the zoom controls free: the insets the
+      // side panel uses (toolbarConfig.insets, else 4rem and 4.5rem)
+      const topInset = toolbarInsets?.top ?? 64;
+      const bottomInset = toolbarInsets?.bottom ?? 72;
+      const frameTop = (containerRect?.top ?? 0) + topInset;
+      const frameBottom =
+        (containerRect && containerRect.bottom > containerRect.top
+          ? containerRect.bottom
+          : window.innerHeight) - bottomInset;
+      if (toolbarEdge !== "top" && frameTop < frameBottom) {
+        bounds.top = Math.max(bounds.top, frameTop);
+      }
+      if (toolbarEdge !== "bottom" && frameTop < frameBottom) {
+        bounds.bottom = Math.min(bounds.bottom, frameBottom);
+      }
       const panelRect = panelEl.getBoundingClientRect();
-      const dockRect = dockEl.getBoundingClientRect();
-      const panel = {
-        left: panelRect.left - appliedLeft,
-        right: panelRect.right - appliedLeft,
-        top: panelRect.top - appliedTop,
-        bottom: panelRect.bottom - appliedTop,
-      };
-      const placement = getStylesPanelPlacement({
+      const placement = getToolbarFlyoutPlacement({
         edge: toolbarEdge,
-        dock: {
-          left: dockRect.left,
-          right: dockRect.right,
-          top: dockRect.top,
-          bottom: dockRect.bottom,
-        },
-        panel,
-        panelMaxBottom: panel.top + Math.max(0, stylesPanelMaxHeight),
+        dock: dockEl.getBoundingClientRect(),
+        anchor: anchorEl.getBoundingClientRect(),
+        size: { width: panelRect.width, height: panelRect.height },
+        bounds,
       });
+      // absolute in the panel's containing block
+      const originRect = (
+        panelEl.offsetParent as HTMLElement | null
+      )?.getBoundingClientRect() ??
+        containerRect ?? { left: 0, top: 0 };
       next = {
-        offsetLeft: placement.offsetLeft,
-        offsetTop: placement.offsetTop,
-        maxHeight:
-          placement.maxBottom === null
-            ? null
-            : Math.max(
-                STYLES_PANEL_MIN_HEIGHT,
-                placement.maxBottom - panel.top,
-              ),
+        left: placement.left - originRect.left,
+        top: placement.top - originRect.top,
+        maxHeight: Math.max(STYLES_PANEL_MIN_HEIGHT, placement.maxHeight),
+        side: placement.side,
       };
     }
 
     setStylesPanelPlacement((prev) =>
-      prev.offsetLeft === next.offsetLeft &&
-      prev.offsetTop === next.offsetTop &&
-      prev.maxHeight === next.maxHeight
+      prev === next ||
+      (prev &&
+        next &&
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.maxHeight === next.maxHeight &&
+        prev.side === next.side)
         ? prev
         : next,
     );
-  }, [stylesPanelMaxHeight, toolbarConfig?.collapsed, toolbarEdge]);
+  }, [
+    excalidrawContainer,
+    toolbarConfig?.collapsed,
+    toolbarEdge,
+    toolbarInsets?.bottom,
+    toolbarInsets?.top,
+  ]);
 
+  const selectedElementIdsKey = Object.keys(appState.selectedElementIds).join();
   React.useLayoutEffect(() => {
     if (editorInterface.formFactor === "phone" || appState.viewModeEnabled) {
-      setStylesPanelPlacement((prev) =>
-        prev.offsetLeft === 0 && prev.offsetTop === 0 && prev.maxHeight === null
-          ? prev
-          : { offsetLeft: 0, offsetTop: 0, maxHeight: null },
-      );
+      setStylesPanelPlacement(null);
       return;
     }
     measureStylesPanelPlacement();
@@ -444,25 +458,32 @@ const LayerUI = ({
       window.removeEventListener("resize", measureStylesPanelPlacement);
     };
   }, [
+    appState.activeTool.type,
     appState.viewModeEnabled,
     editorInterface.formFactor,
     hasCollapsedTrigger,
     isDesktopToolbarShown,
+    isHighlighterMode,
+    isToolbarGroupOpen,
     measureStylesPanelPlacement,
+    selectedElementIdsKey,
     toolbarEdge,
   ]);
 
-  const stylesPanelStyle: React.CSSProperties | undefined =
-    stylesPanelPlacement.offsetLeft > 0 || stylesPanelPlacement.offsetTop > 0
-      ? {
-          marginLeft: stylesPanelPlacement.offsetLeft || undefined,
-          marginTop: stylesPanelPlacement.offsetTop || undefined,
-        }
-      : undefined;
-  const stylesPanelIslandMaxHeight =
-    stylesPanelPlacement.maxHeight === null
-      ? stylesPanelMaxHeight
-      : Math.min(stylesPanelMaxHeight, stylesPanelPlacement.maxHeight);
+  const stylesPanelStyle: React.CSSProperties | undefined = stylesPanelPlacement
+    ? {
+        position: "absolute",
+        left: stylesPanelPlacement.left,
+        top: stylesPanelPlacement.top,
+        margin: 0,
+      }
+    : undefined;
+  const stylesPanelIslandMaxHeight = stylesPanelPlacement
+    ? Math.min(
+        Math.max(stylesPanelMaxHeight, STYLES_PANEL_MIN_HEIGHT),
+        stylesPanelPlacement.maxHeight,
+      )
+    : stylesPanelMaxHeight;
 
   const spacing = isCompactStylesPanel
     ? {
@@ -613,17 +634,21 @@ const LayerUI = ({
               className={clsx("selected-shape-actions-container", {
                 "selected-shape-actions-container--compact":
                   isCompactStylesPanel,
+                "selected-shape-actions-container--docked":
+                  !!stylesPanelPlacement,
               })}
+              data-side={stylesPanelPlacement?.side}
               style={stylesPanelStyle}
             >
-              {shouldRenderSelectedShapeActions && renderSelectedShapeActions()}
+              {shouldRenderSelectedShapeActions &&
+                !isToolbarGroupOpen &&
+                renderSelectedShapeActions()}
             </div>
           </Stack.Col>
           {!appState.viewModeEnabled &&
             !toolbarConfig?.collapsed &&
             appState.openDialog?.name !== "elementLinkSelector" &&
             (() => {
-              const showLockButton = showDesktopLockButton;
               const ToolbarInnerStack = isVerticalToolbar
                 ? Stack.Col
                 : Stack.Row;
@@ -685,7 +710,7 @@ const LayerUI = ({
                               toolbarConfig ? "true" : undefined
                             }
                           >
-                            {!isSelectionPopoverOpen && !isVerticalToolbar && (
+                            {!isToolbarGroupOpen && !isVerticalToolbar && (
                               <HintViewer
                                 appState={appState}
                                 isMobile={
@@ -712,18 +737,6 @@ const LayerUI = ({
                                 title={t("toolBar.penMode")}
                                 penDetected={appState.penDetected}
                               />
-                              {showLockButton && (
-                                <LockButton
-                                  checked={appState.activeTool.locked}
-                                  onChange={onLockToggle}
-                                  title={t("toolBar.lock")}
-                                />
-                              )}
-
-                              {showLockButton && (
-                                <div className="App-toolbar__divider" />
-                              )}
-
                               <ShapesSwitcher
                                 setAppState={setAppState}
                                 activeTool={appState.activeTool}
@@ -731,9 +744,8 @@ const LayerUI = ({
                                 app={app}
                                 isHighlighterMode={isHighlighterMode}
                                 toolbarConfig={toolbarConfig}
-                                onSelectionPopoverOpenChange={
-                                  setIsSelectionPopoverOpen
-                                }
+                                onGroupOpenChange={setIsToolbarGroupOpen}
+                                onLockToggle={onLockToggle}
                                 availableMainSize={
                                   isVerticalToolbar
                                     ? verticalFitMetrics.availableSize

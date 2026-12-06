@@ -46,6 +46,12 @@
     }
   }
 
+  // a place of the toolbar v2 (a tool, a group, a host slot): a marker for
+  // the code and the tests, no box of its own
+  .App-toolbar__place {
+    display: contents;
+  }
+
   .App-toolbar {
     &.zen-mode {
       .ToolIcon__keybinding,

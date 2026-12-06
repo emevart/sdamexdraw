@@ -74,7 +74,9 @@
     align-items: center;
     justify-content: center;
     padding: 0 2px;
-    gap: 2px;
+    // no gap in a row: cells are 40-44 px wide (toolbar v2, see the coarse
+    // block); the column keeps its 2 px gap
+    gap: 0;
     min-width: 0;
     overflow-x: hidden;
     scrollbar-width: none;
@@ -83,6 +85,11 @@
     &::-webkit-scrollbar {
       display: none;
     }
+  }
+
+  // a place of the toolbar v2: a marker, no box of its own
+  .mobile-toolbar__place {
+    display: contents;
   }
 
   .mobile-toolbar__slot {
@@ -287,6 +294,24 @@
       min-height: 44px;
       flex-shrink: 0;
       justify-content: center;
+    }
+
+    // a phone row: a cell takes 44 px when there is room and gives way to
+    // 40 px, so six places fit at 360 px with the grip and the collapse
+    // button (PHONE_TOOLBAR_MIN_ITEM_SIZE in toolbarGroups.ts)
+    .mobile-toolbar:not(.mobile-toolbar--vertical) .mobile-toolbar__place > * {
+      flex: 0 1 44px;
+      min-width: 40px;
+    }
+
+    .mobile-toolbar:not(.mobile-toolbar--vertical)
+      .mobile-toolbar__place
+      .ToolIcon,
+    .mobile-toolbar:not(.mobile-toolbar--vertical)
+      .mobile-toolbar__place
+      .App-toolbar__extra-tools-trigger--mobile {
+      width: 100%;
+      min-width: 40px;
     }
 
     .mobile-toolbar .mobile-toolbar__slot--start {

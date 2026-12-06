@@ -1,0 +1,91 @@
+@use "../css/variables.module" as *;
+
+.excalidraw {
+  // a group button: a small corner mark says "more inside" (toolbar v2)
+  .ToolIcon--group .ToolIcon__icon {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      border-left: 4px solid transparent;
+      border-bottom: 4px solid var(--color-gray-50, #9a978f);
+      pointer-events: none;
+    }
+  }
+
+  .ToolIcon--group.active .ToolIcon__icon::after,
+  .ToolIcon--group input:checked + .ToolIcon__icon::after {
+    border-bottom-color: var(--color-primary-darker, currentColor);
+  }
+
+  // an open group: at the panel, on the canvas side (positioned by
+  // getToolbarFlyoutPlacement, in the editor container's coordinates)
+  .toolbar-group-flyout {
+    position: absolute;
+    z-index: var(--zIndex-ui-styles-popup);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    box-sizing: border-box;
+    padding: 4px;
+    overflow: auto;
+    border-radius: var(--border-radius-lg, 0.75rem);
+    background: var(--island-bg-color);
+    box-shadow: var(--shadow-island);
+    pointer-events: var(--ui-pointerEvents, auto);
+  }
+
+  .toolbar-group-flyout__strip {
+    display: flex;
+    flex-direction: row;
+    gap: 2px;
+  }
+
+  .toolbar-group-flyout[data-orientation="column"]
+    .toolbar-group-flyout__strip {
+    flex-direction: column;
+  }
+
+  .toolbar-group-flyout__item {
+    flex-shrink: 0;
+
+    &[aria-checked="true"] .ToolIcon__icon {
+      background: var(--color-surface-primary-container);
+      color: var(--color-on-primary-container, inherit);
+    }
+  }
+
+  .toolbar-group-flyout__more {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(min-content, 1fr));
+    gap: 2px;
+    border-top: 1px solid var(--default-border-color);
+    padding-top: 4px;
+  }
+
+  .toolbar-group-flyout__item--captioned {
+    flex-direction: column;
+    height: auto;
+    padding: 2px;
+  }
+
+  .toolbar-group-flyout__caption {
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    text-align: center;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  @media (pointer: coarse) {
+    .toolbar-group-flyout .ToolIcon {
+      box-sizing: border-box;
+      min-width: 44px;
+      min-height: 44px;
+      justify-content: center;
+    }
+  }
+}

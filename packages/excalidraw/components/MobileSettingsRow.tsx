@@ -147,6 +147,7 @@ export const MobileSettingsRow = ({
   setAppState,
   isVertical = false,
   toolbarEdge,
+  isHidden = false,
 }: {
   appState: UIAppState;
   elementsMap: NonDeletedElementsMap | NonDeletedSceneElementsMap;
@@ -156,6 +157,8 @@ export const MobileSettingsRow = ({
   setAppState: React.Component<any, AppState>["setState"];
   isVertical?: boolean;
   toolbarEdge?: ToolbarEdge;
+  /** An open group of the toolbar takes the place of the second level. */
+  isHidden?: boolean;
 }) => {
   const targetElements = getTargetElements(elementsMap, appState);
   const { container } = useExcalidrawContainer();
@@ -164,7 +167,7 @@ export const MobileSettingsRow = ({
   const hasSettings =
     !TOOLS_WITHOUT_SETTINGS.has(activeType) || targetElements.length > 0;
 
-  const collapsed = !hasSettings;
+  const collapsed = !hasSettings || isHidden;
 
   // Determine which variants to show based on active tool
   const isShape = SHAPE_TYPES.has(activeType);

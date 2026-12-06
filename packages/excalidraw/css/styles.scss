@@ -425,6 +425,11 @@ body.excalidraw-cursor-resize * {
     &--compact {
       min-width: 48px;
     }
+
+    // toolbar v2: at the panel, on the canvas side (LayerUI positions it)
+    &--docked {
+      z-index: var(--zIndex-ui-styles-popup);
+    }
   }
 
   .App-menu_top > *:last-child {

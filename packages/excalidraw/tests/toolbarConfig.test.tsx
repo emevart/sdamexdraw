@@ -21,8 +21,19 @@ describe("toolbarConfig", () => {
     expect(
       container.querySelector('[data-testid="toolbar-freedraw"]'),
     ).not.toBeNull();
+    // toolbar v2: the tool lock is an item of "More", not a button of the row
     expect(
-      container.querySelector('[data-testid="toolbar-lock"]'),
+      container.querySelector('.App-toolbar [data-testid="toolbar-lock"]'),
+    ).toBeNull();
+    act(() => {
+      fireEvent.click(
+        container.querySelector<HTMLElement>('[data-testid="toolbar-extra"]')!,
+      );
+    });
+    expect(
+      document.querySelector(
+        '.App-toolbar__extra-tools-dropdown [data-testid="toolbar-lock"]',
+      ),
     ).not.toBeNull();
   });
 
@@ -192,15 +203,17 @@ describe("toolbarConfig", () => {
         }
       });
 
-      // With ~300px vertical band, lower-priority tools must move into extra.
+      // With ~300px vertical band, lower-priority places move into extra:
+      // six places (36 px) and "extra" (36 + 9 px) need 261 px, the column
+      // has 300 - 24 (grip) - 47 (collapse) - 4 (gaps) = 225 px
       expect(
-        container.querySelector('[data-testid="toolbar-linear"]'),
+        container.querySelector('[data-testid="toolbar-image"]'),
       ).toBeNull();
       expect(
         container.querySelector('[data-testid="toolbar-freedraw"]'),
       ).not.toBeNull();
 
-      // Open "extra tools" menu and verify overflowed linear tool is reachable.
+      // Open "extra tools" menu and verify overflowed Insert is reachable.
       const extraBtn = container.querySelector<HTMLElement>(
         '[data-testid="toolbar-extra"]',
       )!;
@@ -209,7 +222,7 @@ describe("toolbarConfig", () => {
         fireEvent.click(extraBtn);
       });
       expect(
-        document.querySelector('[data-testid="toolbar-overflow-linear"]'),
+        document.querySelector('[data-testid="toolbar-overflow-insert"]'),
       ).not.toBeNull();
     } finally {
       globalThis.ResizeObserver = OriginalResizeObserver;
@@ -231,8 +244,9 @@ describe("toolbarConfig", () => {
       "insert",
       "extra",
     ] as const;
-    // 8 tools x 36 + divider and "extra" (36 + 9 + 2) + 8 gaps x 2 = 351 px:
-    // they fit into 380 px, but not into 380 px minus a 45 px slot
+    // toolbar v2 folds them into six places: 6 x 36 + divider and "extra"
+    // (36 + 9) = 261 px (no gap in jsdom): they fit into 300 px, but not
+    // into 300 px minus a 49 px slot (36 + 9 + 2 + 2)
     const renderColumn = async (renderEnd: () => React.ReactNode) => {
       const mock = mockResizeObserver();
       try {
@@ -245,7 +259,7 @@ describe("toolbarConfig", () => {
           result.container.querySelector<HTMLElement>(".shapes-section")!;
         Object.defineProperty(section, "clientHeight", {
           configurable: true,
-          value: 380,
+          value: 300,
         });
         await mock.fire();
         return result;
@@ -262,7 +276,7 @@ describe("toolbarConfig", () => {
       ),
     ).toBeNull();
     expect(
-      empty.container.querySelector('[data-testid="toolbar-linear"]'),
+      empty.container.querySelector('[data-testid="toolbar-shapes"]'),
     ).not.toBeNull();
     expect(
       empty.container.querySelector('[data-testid="toolbar-text"]'),
@@ -537,11 +551,13 @@ describe("MobileToolbar toolbarConfig layout and overflow", () => {
       expect(
         container.querySelector('[data-testid="toolbar-extra"]'),
       ).not.toBeNull();
+      // five places (36 px) and "extra" need 216 px, the row has 260 - 24
+      // (grip) - 36 (collapse) = 200 px: Text, the lowest priority, goes
       expect(
-        container.querySelector('[data-testid="toolbar-line"]'),
+        container.querySelector('[data-testid="toolbar-text"]'),
       ).toBeNull();
 
-      // Open extra tools dropdown and select overflowed line tool: it must become active & visible.
+      // Open extra tools dropdown and select overflowed Text: it must become active & visible.
       await act(async () => {
         fireEvent.click(
           container.querySelector<HTMLElement>(
@@ -549,15 +565,15 @@ describe("MobileToolbar toolbarConfig layout and overflow", () => {
           )!,
         );
       });
-      const overflowLine = document.querySelector<HTMLElement>(
-        '[data-testid="toolbar-overflow-linear"]',
+      const overflowText = document.querySelector<HTMLElement>(
+        '[data-testid="toolbar-overflow-text"]',
       );
-      expect(overflowLine).not.toBeNull();
+      expect(overflowText).not.toBeNull();
       await act(async () => {
-        fireEvent.click(overflowLine!);
+        fireEvent.click(overflowText!);
       });
       expect(
-        container.querySelector('[data-testid="toolbar-line"]'),
+        container.querySelector('[data-testid="toolbar-text"]'),
       ).not.toBeNull();
     } finally {
       globalThis.ResizeObserver = OriginalResizeObserver;
@@ -662,7 +678,7 @@ const stubRect = (element: HTMLElement, rect: MockRect) => {
 };
 
 describe("styles panel and the docked toolbar (tablet)", () => {
-  it("moves the styles panel off a toolbar docked at the left edge", async () => {
+  it("docks the styles panel right of a toolbar at the left edge", async () => {
     const callbacks: ResizeObserverCallback[] = [];
     const OriginalResizeObserver = globalThis.ResizeObserver;
     class MockResizeObserver {
@@ -711,10 +727,12 @@ describe("styles panel and the docked toolbar (tablet)", () => {
         }
       });
 
-      expect(panel.style.marginLeft).toBe("70px");
-      const panelRect = panel.getBoundingClientRect();
-      const toolbarRect = toolbar.getBoundingClientRect();
-      expect(panelRect.left).toBeGreaterThanOrEqual(toolbarRect.right);
+      // toolbar v2: right of the toolbar (78 + 8); no anchor stub: the
+      // pen's button has no size in jsdom, its top (0) is clamped to the
+      // top inset (64 px)
+      expect(panel.style.left).toBe("86px");
+      expect(panel.style.top).toBe("64px");
+      expect(panel.style.marginLeft).toBe("");
 
       // a later measurement keeps the panel where it is (no drift)
       await act(async () => {
@@ -722,13 +740,13 @@ describe("styles panel and the docked toolbar (tablet)", () => {
           cb([], {} as ResizeObserver);
         }
       });
-      expect(panel.style.marginLeft).toBe("70px");
+      expect(panel.style.left).toBe("86px");
     } finally {
       globalThis.ResizeObserver = OriginalResizeObserver;
     }
   });
 
-  it("keeps the styles panel in place when the toolbar is docked right", async () => {
+  it("docks the styles panel left of a toolbar at the right edge", async () => {
     const callbacks: ResizeObserverCallback[] = [];
     const OriginalResizeObserver = globalThis.ResizeObserver;
     class MockResizeObserver {
@@ -762,7 +780,9 @@ describe("styles panel and the docked toolbar (tablet)", () => {
           cb([], {} as ResizeObserver);
         }
       });
-      expect(panel.style.marginLeft).toBe("");
+      // toolbar v2: left of the toolbar (946 - 8 - 53)
+      expect(panel.style.left).toBe("885px");
+      expect(panel.getAttribute("data-side")).toBe("left");
     } finally {
       globalThis.ResizeObserver = OriginalResizeObserver;
     }
@@ -787,8 +807,8 @@ describe("styles panel and the docked toolbar (tablet)", () => {
       const panel = container.querySelector<HTMLElement>(
         ".selected-shape-actions-container",
       )!;
-      // the toolbar starts right under the panel's top: no room is left
-      stubRect(toolbar, { left: 10, top: 210, width: 600, height: 50 });
+      // the toolbar starts right under the top inset (64 px): no room is left
+      stubRect(toolbar, { left: 10, top: 100, width: 600, height: 50 });
       stubRect(panel, { left: 16, top: 205, width: 53, height: 172 });
       await mock.fire();
 

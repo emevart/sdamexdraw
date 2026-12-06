@@ -685,7 +685,13 @@ export type ToolbarInsets = {
 };
 
 export type ToolbarConfig = {
-  /** Visible tools in display order (omitted or empty keeps default order). */
+  /**
+   * Visible tools in display order (omitted or empty keeps default order).
+   * Toolbar v2 folds them into eight places: "hand" and "selection" make the
+   * Selection group, "shapes" and "linear" the Shapes group (a place takes
+   * the position of its first tool), "lock" is an item of "More", "insert"
+   * is in "More" on a phone.
+   */
   tools?: readonly ToolbarToolId[];
   /** Edge to which the toolbar is docked (default: "top" on desktop, "bottom" on phone). */
   edge?: ToolbarEdge;
@@ -710,6 +716,11 @@ export type ToolbarConfig = {
    * `--toolbar-bottom-inset`, `--toolbar-left-inset`, `--toolbar-right-inset`.
    */
   insets?: ToolbarInsets;
+  /**
+   * Opens the host's toolbar settings: "Customize toolbar…" at the end of
+   * "More" (no item without it).
+   */
+  onOpenPanelSettings?: () => void;
 };
 
 export interface ExcalidrawProps {

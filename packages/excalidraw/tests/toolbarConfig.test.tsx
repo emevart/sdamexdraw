@@ -732,7 +732,7 @@ describe("styles panel and the docked toolbar (tablet)", () => {
       // top inset (64 px)
       expect(panel.style.left).toBe("86px");
       expect(panel.style.top).toBe("64px");
-      expect(panel.style.marginLeft).toBe("");
+      expect(panel.style.marginLeft).toBe("0px");
 
       // a later measurement keeps the panel where it is (no drift)
       await act(async () => {

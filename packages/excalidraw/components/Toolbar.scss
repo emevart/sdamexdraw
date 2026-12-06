@@ -71,19 +71,9 @@
       flex-shrink: 0;
     }
 
-    &__slot--start {
-      width: 24px;
-      min-width: 24px;
-      height: var(--lg-button-size, 2.25rem);
-
-      > * {
-        width: 24px;
-        min-width: 24px;
-        height: 100%;
-        min-height: 100%;
-        padding: 0;
-      }
-    }
+    // the start slot (the host's drag handle) keeps the host's size with a
+    // mouse, as in 0.30.22; the compact 24 px grip is for touch only (see
+    // the coarse block below)
 
     &__slot--end {
       min-width: var(--lg-button-size, 2.25rem);
@@ -121,20 +111,6 @@
         margin: 0.25rem 0;
       }
 
-      .App-toolbar__slot--start {
-        width: var(--lg-button-size, 2.25rem);
-        min-width: var(--lg-button-size, 2.25rem);
-        height: 24px;
-        min-height: 24px;
-
-        > * {
-          width: 100%;
-          min-width: 100%;
-          height: 24px;
-          min-height: 24px;
-        }
-      }
-
       .App-toolbar__slot--end {
         width: var(--lg-button-size, 2.25rem);
         min-width: var(--lg-button-size, 2.25rem);
@@ -156,9 +132,22 @@
     }
   }
 
+  // touch (tablet): the host's handle becomes a narrow grip, 24 px along the
+  // toolbar and a 44 px touch target across it
   @media (pointer: coarse) {
     .App-toolbar__slot--start {
+      width: 24px;
+      min-width: 24px;
+      height: var(--lg-button-size, 2.25rem);
       min-height: 44px;
+
+      > * {
+        width: 24px;
+        min-width: 24px;
+        height: 100%;
+        min-height: 100%;
+        padding: 0;
+      }
     }
 
     .App-toolbar__slot--end {
@@ -167,9 +156,17 @@
     }
 
     .App-toolbar--vertical .App-toolbar__slot--start {
+      width: var(--lg-button-size, 2.25rem);
       min-width: 44px;
       height: 24px;
       min-height: 24px;
+
+      > * {
+        width: 100%;
+        min-width: 100%;
+        height: 24px;
+        min-height: 24px;
+      }
     }
 
     .App-toolbar--vertical .App-toolbar__slot--end {

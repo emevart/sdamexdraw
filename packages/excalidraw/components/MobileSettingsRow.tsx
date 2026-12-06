@@ -110,6 +110,16 @@ const SHAPE_TYPES: Set<string> = new Set(
   SHAPE_VARIANTS.filter((v) => v.type !== SEP).map((v) => v.type),
 );
 
+/** Icon of a shape tool type, as in the shape row (`null` if unknown). */
+export const getShapeVariantIcon = (type: string) => {
+  for (const variant of SHAPE_VARIANTS) {
+    if (variant.type !== SEP && variant.type === type) {
+      return variant.icon;
+    }
+  }
+  return null;
+};
+
 const LINEAR_VARIANTS = [
   { type: "line", icon: LineIcon },
   { type: "arrow", icon: ArrowIcon },

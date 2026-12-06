@@ -215,7 +215,202 @@ describe("toolbarConfig", () => {
       globalThis.ResizeObserver = OriginalResizeObserver;
     }
   });
+
+  // review B1 (0.30.23): SdamEx passes renderEnd on desktop and returns null
+  // while the toolbar is not collapsible -- the function alone must not take
+  // the room of a slot (36 + 9 + gap px) from the column
+  it("reserves room in the side column only for slots the host renders", async () => {
+    const tools = [
+      "hand",
+      "selection",
+      "freedraw",
+      "eraser",
+      "shapes",
+      "linear",
+      "text",
+      "insert",
+      "extra",
+    ] as const;
+    // 8 tools x 36 + divider and "extra" (36 + 9 + 2) + 8 gaps x 2 = 351 px:
+    // they fit into 380 px, but not into 380 px minus a 45 px slot
+    const renderColumn = async (renderEnd: () => React.ReactNode) => {
+      const mock = mockResizeObserver();
+      try {
+        const result = await render(
+          <Excalidraw
+            toolbarConfig={{ edge: "left", tools: [...tools], renderEnd }}
+          />,
+        );
+        const section =
+          result.container.querySelector<HTMLElement>(".shapes-section")!;
+        Object.defineProperty(section, "clientHeight", {
+          configurable: true,
+          value: 380,
+        });
+        await mock.fire();
+        return result;
+      } finally {
+        mock.restore();
+      }
+    };
+
+    const empty = await renderColumn(() => null);
+    expect(empty.container.querySelector(".App-toolbar__slot--end")).toBeNull();
+    expect(
+      empty.container.querySelector(
+        ".App-toolbar__extra-tools-trigger--has-overflow",
+      ),
+    ).toBeNull();
+    expect(
+      empty.container.querySelector('[data-testid="toolbar-linear"]'),
+    ).not.toBeNull();
+    expect(
+      empty.container.querySelector('[data-testid="toolbar-text"]'),
+    ).not.toBeNull();
+    empty.unmount();
+
+    // the same column with a rendered slot is tight: the slot is counted
+    const filled = await renderColumn(() => (
+      <button data-testid="dock-collapse">collapse</button>
+    ));
+    expect(
+      filled.container.querySelector(".App-toolbar__slot--end"),
+    ).not.toBeNull();
+    expect(
+      filled.container.querySelector(
+        ".App-toolbar__extra-tools-trigger--has-overflow",
+      ),
+    ).not.toBeNull();
+    filled.unmount();
+  });
+
+  // review S1 (0.30.23): "Extra tools" opens from the keyboard, and a host
+  // slot moved into it is a menu item that Enter presses
+  it("opens extra tools from the keyboard and presses a host slot with Enter", async () => {
+    const onInsert = vi.fn();
+    const mock = mockResizeObserver();
+    let container!: HTMLElement;
+    try {
+      ({ container } = await render(
+        <Excalidraw
+          renderToolbarInsert={() => (
+            <button
+              type="button"
+              aria-label="Insert"
+              data-testid="host-insert"
+              onClick={onInsert}
+            >
+              +
+            </button>
+          )}
+          toolbarConfig={{
+            edge: "left",
+            tools: ["selection", "freedraw", "insert", "extra"],
+          }}
+        />,
+      ));
+      const section = container.querySelector<HTMLElement>(".shapes-section")!;
+      Object.defineProperty(section, "clientHeight", {
+        configurable: true,
+        value: 100,
+      });
+      await mock.fire();
+    } finally {
+      mock.restore();
+    }
+
+    // the column holds the active tool only: "Insert" is in the menu
+    expect(container.querySelector('[data-testid="host-insert"]')).toBeNull();
+    const trigger = container.querySelector<HTMLElement>(
+      '[data-testid="toolbar-extra"]',
+    )!;
+    act(() => {
+      fireEvent.keyDown(trigger, { key: "Enter" });
+    });
+    const slot = document.querySelector<HTMLElement>(
+      '[data-testid="toolbar-overflow-insert"]',
+    );
+    expect(slot).not.toBeNull();
+    expect(slot!.getAttribute("role")).toBe("menuitem");
+    expect(slot!.querySelector('[data-testid="host-insert"]')).not.toBeNull();
+
+    act(() => {
+      fireEvent.keyDown(slot!, { key: "Enter" });
+    });
+    expect(onInsert).toHaveBeenCalledTimes(1);
+  });
+
+  // review S8 (0.30.23): the "Shapes" item in "Extra tools" is named after
+  // the shape it selects (the last one used), as its icon shows
+  it("names the overflowed shapes item after the last used shape", async () => {
+    const mock = mockResizeObserver();
+    let container!: HTMLElement;
+    try {
+      ({ container } = await render(
+        <Excalidraw
+          toolbarConfig={{
+            edge: "left",
+            tools: ["selection", "freedraw", "shapes", "extra"],
+          }}
+        />,
+      ));
+      const section = container.querySelector<HTMLElement>(".shapes-section")!;
+      Object.defineProperty(section, "clientHeight", {
+        configurable: true,
+        value: 100,
+      });
+      act(() => {
+        window.h.app.setActiveTool({ type: "ellipse" });
+      });
+      act(() => {
+        window.h.app.setActiveTool({ type: "selection" });
+      });
+      await mock.fire();
+    } finally {
+      mock.restore();
+    }
+
+    act(() => {
+      fireEvent.click(
+        container.querySelector<HTMLElement>('[data-testid="toolbar-extra"]')!,
+      );
+    });
+    const item = document.querySelector<HTMLElement>(
+      '[data-testid="toolbar-overflow-shapes"]',
+    );
+    expect(item).not.toBeNull();
+    expect(item!.textContent).toContain("Ellipse");
+    expect(item!.textContent).not.toContain("Rectangle");
+  });
 });
+
+/** ResizeObserver stub: `fire()` runs every observer callback once. */
+const mockResizeObserver = () => {
+  const callbacks: ResizeObserverCallback[] = [];
+  const OriginalResizeObserver = globalThis.ResizeObserver;
+  class MockResizeObserver {
+    constructor(cb: ResizeObserverCallback) {
+      callbacks.push(cb);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver =
+    MockResizeObserver as unknown as typeof ResizeObserver;
+  return {
+    fire: async () => {
+      await act(async () => {
+        for (const cb of callbacks) {
+          cb([], {} as ResizeObserver);
+        }
+      });
+    },
+    restore: () => {
+      globalThis.ResizeObserver = OriginalResizeObserver;
+    },
+  };
+};
 
 // phone layout, set deterministically (as in mobileExtrasMenu.test.tsx):
 // window "resize" runs App.onResize, which refreshes the editor interface and
@@ -367,6 +562,53 @@ describe("MobileToolbar toolbarConfig layout and overflow", () => {
     } finally {
       globalThis.ResizeObserver = OriginalResizeObserver;
     }
+  });
+
+  // review S5 (0.30.23): SdamEx returns null for "Formula" on a phone; the
+  // empty slot takes no room in the row and leaves no empty row in the menu
+  it("leaves a host slot that renders nothing out of the phone row and menu", async () => {
+    const mock = mockResizeObserver();
+    let container!: HTMLElement;
+    try {
+      ({ container } = await renderPhone(
+        <Excalidraw
+          UIOptions={{ getFormFactor: () => "phone" }}
+          renderToolbarExtra={(isMobile) =>
+            isMobile ? null : <button type="button">Formula</button>
+          }
+          toolbarConfig={{
+            edge: "bottom",
+            tools: ["selection", "freedraw", "eraser", "formula", "extra"],
+          }}
+        />,
+      ));
+      const bottomBar =
+        container.querySelector<HTMLElement>(".App-bottom-bar")!;
+      // three 36 px tools and "extra" fit, a fourth (empty) slot would not
+      Object.defineProperty(bottomBar, "clientWidth", {
+        configurable: true,
+        value: 150,
+      });
+      await mock.fire();
+    } finally {
+      mock.restore();
+    }
+
+    const toolsRow = container.querySelector<HTMLElement>(
+      ".mobile-toolbar__tools-row",
+    )!;
+    expect(toolsRow.getAttribute("data-overflow-count")).toBe("0");
+    act(() => {
+      fireEvent.click(
+        container.querySelector<HTMLElement>('[data-testid="toolbar-extra"]')!,
+      );
+    });
+    expect(
+      document.querySelector(".App-toolbar__extra-tools-dropdown"),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="toolbar-overflow-formula"]'),
+    ).toBeNull();
   });
 
   it("renders collapsed expand trigger on phone for every edge", async () => {
@@ -523,6 +765,40 @@ describe("styles panel and the docked toolbar (tablet)", () => {
       expect(panel.style.marginLeft).toBe("");
     } finally {
       globalThis.ResizeObserver = OriginalResizeObserver;
+    }
+  });
+
+  // review S8 (0.30.23): above a bottom toolbar on a very low window the
+  // panel keeps one touch button (it scrolls) instead of a 0 px height
+  it("keeps one button of the styles panel above a bottom toolbar", async () => {
+    const mock = mockResizeObserver();
+    try {
+      const { container } = await render(
+        <Excalidraw toolbarConfig={{ edge: "bottom" }} />,
+      );
+      act(() => {
+        window.h.app.setActiveTool({ type: "freedraw" });
+        // a 768 px window: the panel's own limit (height - 166) is not hit
+        window.h.setState({ height: 768 });
+      });
+      const toolbar = container.querySelector<HTMLElement>(
+        ".shapes-section .App-toolbar",
+      )!;
+      const panel = container.querySelector<HTMLElement>(
+        ".selected-shape-actions-container",
+      )!;
+      // the toolbar starts right under the panel's top: no room is left
+      stubRect(toolbar, { left: 10, top: 210, width: 600, height: 50 });
+      stubRect(panel, { left: 16, top: 205, width: 53, height: 172 });
+      await mock.fire();
+
+      const island = container.querySelector<HTMLElement>(
+        '[data-viewport-ui-name="stylesPanel"]',
+      );
+      expect(island).not.toBeNull();
+      expect(island!.style.maxHeight).toBe("44px");
+    } finally {
+      mock.restore();
     }
   });
 });

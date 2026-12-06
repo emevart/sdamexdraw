@@ -90,6 +90,19 @@ export const getActiveToolbarToolId = (
 export const isVerticalToolbarEdge = (edge?: ToolbarEdge): boolean =>
   edge === "left" || edge === "right";
 
+/**
+ * Whether a host render prop (`renderStart`, `renderEnd`,
+ * `renderToolbarExtra`, `renderToolbarInsert`) returned something React
+ * draws. A slot takes room in the toolbar only then: SdamEx passes
+ * `renderEnd` on desktop and returns `null` while the toolbar is not
+ * collapsible, and `renderToolbarExtra` returns `null` on a phone.
+ */
+export const hasToolbarSlotContent = (node: React.ReactNode): boolean =>
+  node !== null &&
+  node !== undefined &&
+  typeof node !== "boolean" &&
+  node !== "";
+
 export const getToolbarPopoverSide = (
   edge: ToolbarEdge,
 ): "top" | "bottom" | "left" | "right" => {
@@ -307,6 +320,12 @@ export type StylesPanelPlacement = {
 
 /** Space (px) between the docked toolbar and the styles panel. */
 export const STYLES_PANEL_DOCK_GAP = 8;
+
+/**
+ * The styles panel limited above a bottom toolbar keeps at least one touch
+ * button (it scrolls): on a very low window it must not shrink to nothing.
+ */
+export const STYLES_PANEL_MIN_HEIGHT = 44;
 
 const hasArea = (rect: ToolbarRect) =>
   rect.right - rect.left > 0 && rect.bottom - rect.top > 0;

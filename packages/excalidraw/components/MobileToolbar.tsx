@@ -43,11 +43,12 @@ import {
   handIcon,
 } from "./icons";
 
-import { MobileSettingsRow } from "./MobileSettingsRow";
+import { getShapeVariantIcon, MobileSettingsRow } from "./MobileSettingsRow";
 import {
   fitToolbarTools,
   getActiveToolbarToolId,
   getToolbarPopoverSide,
+  hasToolbarSlotContent,
   isVerticalToolbarEdge,
 } from "./toolbarFit";
 
@@ -195,6 +196,13 @@ export const MobileToolbar = ({
 
   const linearIcon = lastActiveLinear === "arrow" ? ArrowIcon : LineIcon;
 
+  // host slots, rendered once: a slot exists only when the host draws
+  // something (SdamEx returns null for "Formula" on a phone)
+  const hostInsertNode = app.props.renderToolbarInsert?.(true, app.state);
+  const hostFormulaNode = app.props.renderToolbarExtra?.(true, app.state);
+  const hasHostInsert = hasToolbarSlotContent(hostInsertNode);
+  const hasHostFormula = hasToolbarSlotContent(hostFormulaNode);
+
   const freedrawIcon = isHighlighterMode ? HighlighterIcon : FreedrawIcon;
 
   // Extra tools dropdown
@@ -317,9 +325,7 @@ export const MobileToolbar = ({
       />
     ),
     insert: app.props.renderToolbarInsert ? (
-      <React.Fragment key="insert">
-        {app.props.renderToolbarInsert(true, app.state)}
-      </React.Fragment>
+      <React.Fragment key="insert">{hostInsertNode}</React.Fragment>
     ) : (
       <ToolButton
         key="insert"
@@ -334,13 +340,12 @@ export const MobileToolbar = ({
         onChange={() => handleToolChange("image")}
       />
     ),
-    formula: app.props.renderToolbarExtra ? (
-      <React.Fragment key="formula">
-        {app.props.renderToolbarExtra(true, app.state)}
-      </React.Fragment>
+    formula: hasHostFormula ? (
+      <React.Fragment key="formula">{hostFormulaNode}</React.Fragment>
     ) : null,
   };
 
+  const hasCustomInsert = Boolean(app.props.renderToolbarInsert);
   const toolOrder = useMemo(() => {
     const configured =
       toolbarConfig?.tools && toolbarConfig.tools.length > 0
@@ -351,16 +356,19 @@ export const MobileToolbar = ({
         return true;
       }
       if (id === "formula") {
-        return Boolean(app.props.renderToolbarExtra);
+        return hasHostFormula;
+      }
+      if (id === "insert" && hasCustomInsert) {
+        return hasHostInsert;
       }
       return id !== "lock";
     });
-  }, [toolbarConfig?.tools, app.props.renderToolbarExtra]);
+  }, [toolbarConfig?.tools, hasCustomInsert, hasHostFormula, hasHostInsert]);
 
   const startSlot = toolbarConfig?.renderStart?.(true, app.state);
   const endSlot = toolbarConfig?.renderEnd?.(true, app.state);
-  const hasStartSlot = Boolean(startSlot);
-  const hasEndSlot = Boolean(endSlot);
+  const hasStartSlot = hasToolbarSlotContent(startSlot);
+  const hasEndSlot = hasToolbarSlotContent(endSlot);
 
   const [fitMetrics, setFitMetrics] = useState<{
     availableSize: number;
@@ -561,11 +569,11 @@ export const MobileToolbar = ({
           <DropdownMenu.Item
             key="overflow-shapes"
             onSelect={() => handleToolChange(lastActiveShape)}
-            icon={shapeIcon}
+            icon={getShapeVariantIcon(lastActiveShape) ?? shapeIcon}
             data-testid="toolbar-overflow-shapes"
             selected={isShapeActive}
           >
-            {capitalizeString(t("toolBar.rectangle"))}
+            {capitalizeString(t(`toolBar.${lastActiveShape}` as any))}
           </DropdownMenu.Item>
         );
       case "linear":
@@ -599,13 +607,12 @@ export const MobileToolbar = ({
       case "insert":
         if (app.props.renderToolbarInsert) {
           return (
-            <div
+            <DropdownMenu.ItemSlot
               key="overflow-insert"
-              className="dropdown-menu-item dropdown-menu-item--overflow-slot"
               data-testid="toolbar-overflow-insert"
             >
-              {app.props.renderToolbarInsert(true, app.state)}
-            </div>
+              {hostInsertNode}
+            </DropdownMenu.ItemSlot>
           );
         }
         return (
@@ -620,18 +627,14 @@ export const MobileToolbar = ({
           </DropdownMenu.Item>
         );
       case "formula":
-        if (app.props.renderToolbarExtra) {
-          return (
-            <div
-              key="overflow-formula"
-              className="dropdown-menu-item dropdown-menu-item--overflow-slot"
-              data-testid="toolbar-overflow-formula"
-            >
-              {app.props.renderToolbarExtra(true, app.state)}
-            </div>
-          );
-        }
-        return null;
+        return (
+          <DropdownMenu.ItemSlot
+            key="overflow-formula"
+            data-testid="toolbar-overflow-formula"
+          >
+            {hostFormulaNode}
+          </DropdownMenu.ItemSlot>
+        );
       default:
         return null;
     }
@@ -730,7 +733,7 @@ export const MobileToolbar = ({
         className="mobile-toolbar__tools-row"
         data-overflow-count={overflowTools.length}
       >
-        {startSlot && (
+        {hasStartSlot && (
           <div
             ref={startSlotRef}
             className="mobile-toolbar__slot mobile-toolbar__slot--start"
@@ -740,7 +743,7 @@ export const MobileToolbar = ({
         )}
         {visibleTools.map((id) => slots[id] ?? null)}
         {extraDropdown}
-        {endSlot && (
+        {hasEndSlot && (
           <div
             ref={endSlotRef}
             className="mobile-toolbar__slot mobile-toolbar__slot--end"

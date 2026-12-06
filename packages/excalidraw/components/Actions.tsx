@@ -116,6 +116,7 @@ import {
   fitToolbarTools,
   getActiveToolbarToolId,
   getToolbarPopoverSide,
+  hasToolbarSlotContent,
 } from "./toolbarFit";
 
 import { Island } from "./Island";
@@ -1354,6 +1355,10 @@ export const ShapesSwitcher = ({
     node: React.ReactNode;
   }[] = [];
 
+  // host slots, rendered once: shown in the toolbar or in "Extra tools"
+  const hostInsertNode = app.props.renderToolbarInsert?.(false, app.state);
+  const hostFormulaNode = app.props.renderToolbarExtra?.(false, app.state);
+
   for (const {
     value,
     icon,
@@ -1376,16 +1381,16 @@ export const ShapesSwitcher = ({
       continue;
     }
 
-    // sdamex: the host's insert control takes the image tool's place
+    // sdamex: the host's insert control takes the image tool's place; no
+    // control from the host, no slot (it would take room and leave an empty
+    // row in "Extra tools")
     if (value === "image" && app.props.renderToolbarInsert) {
-      renderedEntries.push({
-        slotId: "insert",
-        node: (
-          <Fragment key="host-insert">
-            {app.props.renderToolbarInsert(false, app.state)}
-          </Fragment>
-        ),
-      });
+      if (hasToolbarSlotContent(hostInsertNode)) {
+        renderedEntries.push({
+          slotId: "insert",
+          node: <Fragment key="host-insert">{hostInsertNode}</Fragment>,
+        });
+      }
       continue;
     }
 
@@ -1615,14 +1620,10 @@ export const ShapesSwitcher = ({
   const showFormula = !configuredTools || configuredTools.includes("formula");
   const showExtra = !configuredTools || configuredTools.includes("extra");
 
-  if (showFormula && app.props.renderToolbarExtra) {
+  if (showFormula && hasToolbarSlotContent(hostFormulaNode)) {
     renderedEntries.push({
       slotId: "formula",
-      node: (
-        <Fragment key="host-extra">
-          {app.props.renderToolbarExtra(false, app.state)}
-        </Fragment>
-      ),
+      node: <Fragment key="host-extra">{hostFormulaNode}</Fragment>,
     });
   }
 
@@ -1747,7 +1748,8 @@ export const ShapesSwitcher = ({
             data-testid="toolbar-overflow-shapes"
             selected={SHAPE_TYPES.has(activeTool.type)}
           >
-            {capitalizeString(t("toolBar.rectangle"))}
+            {SHAPE_TOOLS.find((tool) => tool.type === lastActiveShape)?.title ||
+              capitalizeString(t("toolBar.rectangle"))}
           </DropdownMenu.Item>
         );
       case "linear":
@@ -1783,13 +1785,12 @@ export const ShapesSwitcher = ({
       case "insert":
         if (app.props.renderToolbarInsert) {
           return (
-            <div
+            <DropdownMenu.ItemSlot
               key="overflow-insert"
-              className="dropdown-menu-item dropdown-menu-item--overflow-slot"
               data-testid="toolbar-overflow-insert"
             >
-              {app.props.renderToolbarInsert(false, app.state)}
-            </div>
+              {hostInsertNode}
+            </DropdownMenu.ItemSlot>
           );
         }
         return (
@@ -1804,18 +1805,14 @@ export const ShapesSwitcher = ({
           </DropdownMenu.Item>
         );
       case "formula":
-        if (app.props.renderToolbarExtra) {
-          return (
-            <div
-              key="overflow-formula"
-              className="dropdown-menu-item dropdown-menu-item--overflow-slot"
-              data-testid="toolbar-overflow-formula"
-            >
-              {app.props.renderToolbarExtra(false, app.state)}
-            </div>
-          );
-        }
-        return null;
+        return (
+          <DropdownMenu.ItemSlot
+            key="overflow-formula"
+            data-testid="toolbar-overflow-formula"
+          >
+            {hostFormulaNode}
+          </DropdownMenu.ItemSlot>
+        );
       default:
         return null;
     }

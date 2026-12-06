@@ -260,3 +260,31 @@ it("lets taps through the empty side band around a docked desktop/tablet toolbar
   );
   expect(island["pointer-events"]).toBe("var(--ui-pointerEvents)");
 });
+
+// review S3 (0.30.23): with a mouse the host's drag handle keeps its own size
+// (36 px in SdamEx, as in 0.30.22); the 24 px grip is for touch only
+it("sizes the desktop/tablet drag handle slot only on a coarse pointer", () => {
+  for (const selector of [
+    ".excalidraw .App-toolbar__slot--start",
+    ".excalidraw .App-toolbar__slot--start > *",
+    ".excalidraw .App-toolbar--vertical .App-toolbar__slot--start",
+    ".excalidraw .App-toolbar--vertical .App-toolbar__slot--start > *",
+  ]) {
+    const sizes = topLevelDeclarations("Toolbar.scss", selector);
+    for (const property of ["width", "min-width", "height", "min-height"]) {
+      expect(sizes[property], `${selector} ${property}`).toBeUndefined();
+    }
+  }
+
+  const coarse = coarseRules("Toolbar.scss");
+  expect(
+    declaration(coarse, ".excalidraw .App-toolbar__slot--start > *", "width"),
+  ).toBe("24px");
+  expect(
+    declaration(
+      coarse,
+      ".excalidraw .App-toolbar--vertical .App-toolbar__slot--start > *",
+      "height",
+    ),
+  ).toBe("24px");
+});

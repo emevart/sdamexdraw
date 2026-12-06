@@ -230,6 +230,11 @@
       padding: 0;
       min-height: 2rem;
 
+      // the item reached with the arrow keys (Radix `data-highlighted`)
+      &[data-highlighted] {
+        background-color: var(--button-hover-bg);
+      }
+
       .excalidraw-tooltip-wrapper,
       .ToolIcon,
       button {

@@ -61,7 +61,9 @@ import { Toast } from "./Toast";
 import {
   buildToolbarInsetStyle,
   getStylesPanelPlacement,
+  hasToolbarSlotContent,
   isVerticalToolbarEdge,
+  STYLES_PANEL_MIN_HEIGHT,
 } from "./toolbarFit";
 
 import "./LayerUI.scss";
@@ -183,8 +185,23 @@ const LayerUI = ({
       : null;
   const showDesktopLockButton =
     !configuredDesktopTools || configuredDesktopTools.includes("lock");
-  const hasDesktopStartSlot = Boolean(toolbarConfig?.renderStart);
-  const hasDesktopEndSlot = Boolean(toolbarConfig?.renderEnd);
+  // the desktop/tablet toolbar is mounted (see renderFixedSideContainer)
+  const isDesktopToolbarShown =
+    editorInterface.formFactor !== "phone" &&
+    !appState.viewModeEnabled &&
+    !toolbarConfig?.collapsed &&
+    appState.openDialog?.name !== "elementLinkSelector";
+  // a slot takes room only when the host draws something there: SdamEx passes
+  // renderEnd on desktop and returns null while the toolbar is not
+  // collapsible (review B1, 0.30.23)
+  const desktopStartSlot = isDesktopToolbarShown
+    ? toolbarConfig?.renderStart?.(false, appState)
+    : null;
+  const desktopEndSlot = isDesktopToolbarShown
+    ? toolbarConfig?.renderEnd?.(false, appState)
+    : null;
+  const hasDesktopStartSlot = hasToolbarSlotContent(desktopStartSlot);
+  const hasDesktopEndSlot = hasToolbarSlotContent(desktopEndSlot);
 
   const measureVerticalToolbar = React.useCallback(() => {
     const sectionEl = shapesSectionRef.current;
@@ -292,12 +309,7 @@ const LayerUI = ({
   ]);
 
   React.useLayoutEffect(() => {
-    if (
-      editorInterface.formFactor === "phone" ||
-      !isVerticalToolbar ||
-      appState.viewModeEnabled ||
-      toolbarConfig?.collapsed
-    ) {
+    if (!isDesktopToolbarShown || !isVerticalToolbar) {
       return;
     }
     measureVerticalToolbar();
@@ -321,11 +333,9 @@ const LayerUI = ({
       window.removeEventListener("resize", measureVerticalToolbar);
     };
   }, [
-    appState.viewModeEnabled,
-    editorInterface.formFactor,
+    isDesktopToolbarShown,
     isVerticalToolbar,
     measureVerticalToolbar,
-    toolbarConfig?.collapsed,
     toolbarEdge,
   ]);
 
@@ -340,6 +350,10 @@ const LayerUI = ({
     maxHeight: number | null;
   }>({ offsetLeft: 0, offsetTop: 0, maxHeight: null });
   const stylesPanelMaxHeight = appState.height - 166;
+  const hasCollapsedTrigger =
+    !appState.viewModeEnabled &&
+    !!toolbarConfig?.collapsed &&
+    !!toolbarConfig.renderCollapsed;
 
   const measureStylesPanelPlacement = React.useCallback(() => {
     const panelEl = stylesPanelRef.current;
@@ -383,7 +397,10 @@ const LayerUI = ({
         maxHeight:
           placement.maxBottom === null
             ? null
-            : Math.max(0, placement.maxBottom - panel.top),
+            : Math.max(
+                STYLES_PANEL_MIN_HEIGHT,
+                placement.maxBottom - panel.top,
+              ),
       };
     }
 
@@ -429,9 +446,9 @@ const LayerUI = ({
   }, [
     appState.viewModeEnabled,
     editorInterface.formFactor,
+    hasCollapsedTrigger,
+    isDesktopToolbarShown,
     measureStylesPanelPlacement,
-    toolbarConfig?.collapsed,
-    toolbarConfig?.renderCollapsed,
     toolbarEdge,
   ]);
 
@@ -607,8 +624,6 @@ const LayerUI = ({
             appState.openDialog?.name !== "elementLinkSelector" &&
             (() => {
               const showLockButton = showDesktopLockButton;
-              const startSlot = toolbarConfig?.renderStart?.(false, appState);
-              const endSlot = toolbarConfig?.renderEnd?.(false, appState);
               const ToolbarInnerStack = isVerticalToolbar
                 ? Stack.Col
                 : Stack.Row;
@@ -682,12 +697,12 @@ const LayerUI = ({
                             )}
                             {heading}
                             <ToolbarInnerStack gap={spacing.toolbarInnerRowGap}>
-                              {startSlot && (
+                              {hasDesktopStartSlot && (
                                 <div
                                   ref={toolbarStartSlotRef}
                                   className="App-toolbar__slot App-toolbar__slot--start"
                                 >
-                                  {startSlot}
+                                  {desktopStartSlot}
                                 </div>
                               )}
                               <PenModeButton
@@ -735,14 +750,14 @@ const LayerUI = ({
                                     : undefined
                                 }
                               />
-                              {endSlot && (
+                              {hasDesktopEndSlot && (
                                 <>
                                   <div className="App-toolbar__divider" />
                                   <div
                                     ref={toolbarEndSlotRef}
                                     className="App-toolbar__slot App-toolbar__slot--end"
                                   >
-                                    {endSlot}
+                                    {desktopEndSlot}
                                   </div>
                                 </>
                               )}
@@ -961,19 +976,17 @@ const LayerUI = ({
           >
             {renderWelcomeScreen && <tunnels.WelcomeScreenCenterTunnel.Out />}
             {renderFixedSideContainer()}
-            {!appState.viewModeEnabled &&
-              toolbarConfig?.collapsed &&
-              toolbarConfig.renderCollapsed && (
-                <div
-                  ref={collapsedTriggerRef}
-                  className="toolbar-collapsed-trigger"
-                  style={toolbarInsetStyle}
-                  data-toolbar-edge={toolbarEdge}
-                  data-fork-toolbar-v2="true"
-                >
-                  {toolbarConfig.renderCollapsed(false, appState)}
-                </div>
-              )}
+            {hasCollapsedTrigger && (
+              <div
+                ref={collapsedTriggerRef}
+                className="toolbar-collapsed-trigger"
+                style={toolbarInsetStyle}
+                data-toolbar-edge={toolbarEdge}
+                data-fork-toolbar-v2="true"
+              >
+                {toolbarConfig?.renderCollapsed?.(false, appState)}
+              </div>
+            )}
             <Footer
               appState={appState}
               actionManager={actionManager}

@@ -1,3 +1,5 @@
+import React from "react";
+
 import {
   TOOLBAR_TOOL_PRIORITY,
   buildToolbarInsetStyle,
@@ -5,6 +7,7 @@ import {
   getActiveToolbarToolId,
   getStylesPanelPlacement,
   getToolbarPopoverSide,
+  hasToolbarSlotContent,
   isVerticalToolbarEdge,
 } from "../components/toolbarFit";
 
@@ -417,5 +420,18 @@ describe("toolbarFit", () => {
         }),
       ).toEqual({ offsetLeft: 0, offsetTop: 0, maxBottom: null });
     });
+  });
+});
+
+// review B1/S5 (0.30.23): a host slot takes room only when it draws something
+describe("hasToolbarSlotContent", () => {
+  it("counts what React draws, not the render function", () => {
+    expect(hasToolbarSlotContent(null)).toBe(false);
+    expect(hasToolbarSlotContent(undefined)).toBe(false);
+    expect(hasToolbarSlotContent(false)).toBe(false);
+    expect(hasToolbarSlotContent(true)).toBe(false);
+    expect(hasToolbarSlotContent("")).toBe(false);
+    expect(hasToolbarSlotContent(React.createElement("button"))).toBe(true);
+    expect(hasToolbarSlotContent("Formula")).toBe(true);
   });
 });

@@ -6,11 +6,10 @@ import { fileURLToPath, pathToFileURL } from "url";
 // @ts-ignore
 import { compileString } from "sass";
 
-const coarseRules = (file: string) => {
-  const style = document.createElement("style");
+const compileComponentScss = (file: string): string => {
   const path = resolve(__dirname, "../components", file);
   const sourceUrl = pathToFileURL(path);
-  style.textContent = compileString(readFileSync(path, "utf8"), {
+  return compileString(readFileSync(path, "utf8"), {
     // Load relative Sass modules through Node's file URLs in jsdom on Windows.
     importers: [
       {
@@ -30,6 +29,11 @@ const coarseRules = (file: string) => {
       },
     ],
   }).css;
+};
+
+const coarseRules = (file: string) => {
+  const style = document.createElement("style");
+  style.textContent = compileComponentScss(file);
   document.head.append(style);
   try {
     return Array.from(style.sheet!.cssRules).flatMap((rule) =>
@@ -143,4 +147,116 @@ it("reserves space for coarse toolbar and swatch targets", () => {
   expect(
     declaration(colors, ".excalidraw .color-picker__top-picks", "flex-wrap"),
   ).toBe("wrap");
+});
+
+it("keeps compact toolbar handle, collapse, and collapsed trigger touch targets >= 44px", () => {
+  const mobile = coarseRules("MobileToolbar.scss");
+  expect(
+    declaration(
+      mobile,
+      ".excalidraw .mobile-toolbar .mobile-toolbar__slot--start",
+      "min-height",
+    ),
+  ).toBe("44px");
+  expect(
+    declaration(
+      mobile,
+      ".excalidraw .mobile-toolbar .mobile-toolbar__slot--end",
+      "min-width",
+    ),
+  ).toBe("44px");
+  expect(
+    declaration(
+      mobile,
+      ".excalidraw .mobile-toolbar .mobile-toolbar__slot--end",
+      "min-height",
+    ),
+  ).toBe("44px");
+  expect(
+    declaration(
+      mobile,
+      ".excalidraw .mobile-toolbar--vertical .mobile-toolbar__slot--start",
+      "min-width",
+    ),
+  ).toBe("44px");
+  expect(
+    declaration(
+      mobile,
+      ".excalidraw .toolbar-collapsed-trigger > *",
+      "min-width",
+    ),
+  ).toBe("44px");
+  expect(
+    declaration(
+      mobile,
+      ".excalidraw .toolbar-collapsed-trigger > *",
+      "min-height",
+    ),
+  ).toBe("44px");
+
+  const desktop = coarseRules("Toolbar.scss");
+  expect(
+    declaration(desktop, ".excalidraw .App-toolbar__slot--start", "min-height"),
+  ).toBe("44px");
+  expect(
+    declaration(desktop, ".excalidraw .App-toolbar__slot--end", "min-width"),
+  ).toBe("44px");
+  expect(
+    declaration(desktop, ".excalidraw .App-toolbar__slot--end", "min-height"),
+  ).toBe("44px");
+});
+
+/** Declarations of the top-level rules whose selector list contains `selector`. */
+const topLevelDeclarations = (file: string, selector: string) => {
+  const css = compileComponentScss(file).replace(
+    /@media[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g,
+    "",
+  );
+  const declarations: Record<string, string> = {};
+  for (const match of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const selectors = match[1].split(",").map((part) => part.trim());
+    if (!selectors.includes(selector)) {
+      continue;
+    }
+    for (const line of match[2].split(";")) {
+      const index = line.indexOf(":");
+      if (index > 0) {
+        declarations[line.slice(0, index).trim()] = line
+          .slice(index + 1)
+          .trim();
+      }
+    }
+  }
+  return declarations;
+};
+
+it("sizes phone shape cells to their labels so no label leaves its cell", () => {
+  const cell = topLevelDeclarations(
+    "MobileSettingsRow.scss",
+    ".excalidraw .mobile-settings-row__shape",
+  );
+  // the cell is as wide as its longest word (or the 44px button), never a
+  // fixed width a long Russian name can spill out of
+  expect(cell.width).toBe("min-content");
+  expect(cell.flex).toBe("0 0 auto");
+  const label = topLevelDeclarations(
+    "MobileSettingsRow.scss",
+    ".excalidraw .mobile-settings-row__shape-label",
+  );
+  // words are never broken mid-word, they wrap at spaces
+  expect(label["overflow-wrap"]).toBe("normal");
+  expect(label["word-break"]).toBe("normal");
+});
+
+it("lets taps through the empty side band around a docked desktop/tablet toolbar", () => {
+  const band = topLevelDeclarations(
+    "Toolbar.scss",
+    ".excalidraw .shapes-section.shapes-section--vertical",
+  );
+  expect(band["pointer-events"]).toBe("none");
+  const island = topLevelDeclarations(
+    "Toolbar.scss",
+    ".excalidraw .shapes-section.shapes-section--vertical > div",
+  );
+  expect(island["pointer-events"]).toBe("var(--ui-pointerEvents)");
 });

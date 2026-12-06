@@ -3,39 +3,158 @@
 .excalidraw {
   .App-bottom-bar[data-toolbar-edge="top"] {
     bottom: auto;
-    top: calc(var(--editor-container-padding) + 3rem);
+    top: var(--toolbar-top-inset, calc(var(--editor-container-padding) + 3rem));
     margin-bottom: 0 !important;
   }
 
   .App-bottom-bar[data-toolbar-edge="left"] {
-    bottom: auto;
-    top: 50%;
-    left: var(--editor-container-padding);
+    top: var(--toolbar-top-inset, calc(env(safe-area-inset-top, 0px) + 4rem));
+    bottom: var(
+      --toolbar-bottom-inset,
+      calc(env(safe-area-inset-bottom, 0px) + 4.5rem)
+    );
+    left: var(
+      --toolbar-left-inset,
+      calc(env(safe-area-inset-left, 0px) + var(--editor-container-padding))
+    );
     right: auto;
     width: auto;
     max-width: none;
-    transform: translateY(-50%);
+    transform: none;
+    align-items: flex-start;
     margin-bottom: 0 !important;
   }
 
   .App-bottom-bar[data-toolbar-edge="right"] {
-    bottom: auto;
-    top: 50%;
+    top: var(--toolbar-top-inset, calc(env(safe-area-inset-top, 0px) + 4rem));
+    bottom: var(
+      --toolbar-bottom-inset,
+      calc(env(safe-area-inset-bottom, 0px) + 4.5rem)
+    );
     left: auto;
-    right: var(--editor-container-padding);
+    right: var(
+      --toolbar-right-inset,
+      calc(env(safe-area-inset-right, 0px) + var(--editor-container-padding))
+    );
     width: auto;
     max-width: none;
-    transform: translateY(-50%);
+    transform: none;
+    align-items: flex-end;
     margin-bottom: 0 !important;
   }
 
+  // Side column on a phone: it hugs the top inset, and the bar (absolute,
+  // between the top and bottom insets) is the containing block of the
+  // sub-tool flyout, so the flyout can use the whole band (`max-height: 100%`)
+  // whatever the height of the column itself.
+  // (double class: beats `.App-bottom-bar` in styles.scss whatever the order)
+  .App-bottom-bar.App-bottom-bar--vertical {
+    justify-content: flex-start;
+  }
+
+  .App-bottom-bar--vertical > .Island {
+    position: static;
+    width: auto;
+    max-height: 100%;
+    overflow: visible;
+  }
+
+  .mobile-toolbar {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    border-radius: var(--space-factor);
+    overflow: visible;
+  }
+
+  .mobile-toolbar__tools-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 2px;
+    gap: 2px;
+    min-width: 0;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .mobile-toolbar__slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .mobile-toolbar__slot--start {
+    width: 24px;
+    min-width: 24px;
+    height: 36px;
+    margin-inline-end: auto;
+
+    > * {
+      width: 24px;
+      min-width: 24px;
+      height: 100%;
+      min-height: 100%;
+      padding: 0;
+    }
+  }
+
+  .mobile-toolbar__slot--end {
+    min-width: 36px;
+    height: 36px;
+    margin-inline-start: auto;
+
+    > * {
+      min-width: 100%;
+      height: 100%;
+      min-height: 100%;
+      padding: 0;
+    }
+  }
+
   .mobile-toolbar--vertical {
+    position: static;
+    width: auto;
+    max-height: 100%;
+
     .mobile-toolbar__tools-row {
       flex-direction: column;
-      padding: 4px 0;
-      overflow-x: visible;
-      overflow-y: auto;
-      max-height: calc(100vh - 8rem);
+      justify-content: flex-start;
+      padding: 2px 0;
+      gap: 2px;
+      overflow: visible;
+      max-height: 100%;
+    }
+
+    .mobile-toolbar__slot--start {
+      width: 36px;
+      min-width: 36px;
+      height: 24px;
+      min-height: 24px;
+      margin: 0;
+
+      > * {
+        width: 100%;
+        min-width: 100%;
+        height: 24px;
+        min-height: 24px;
+      }
+    }
+
+    .mobile-toolbar__slot--end {
+      width: 36px;
+      min-width: 36px;
+      height: 36px;
+      min-height: 36px;
+      margin: 0;
     }
 
     .mobile-toolbar-separator {
@@ -46,47 +165,6 @@
 
     .mobile-toolbar-undo {
       flex-direction: column;
-    }
-  }
-
-  .mobile-toolbar {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    border-radius: var(--space-factor);
-    overflow: visible;
-  }
-
-  .mobile-toolbar__tools-row {
-    display: flex;
-    align-items: center;
-    padding: 0 4px;
-    gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
-
-    // Show thin scrollbar on desktop (pointer: fine = mouse)
-    @media (pointer: fine) {
-      scrollbar-width: thin;
-
-      &::-webkit-scrollbar {
-        display: block;
-        height: 4px;
-      }
-
-      &::-webkit-scrollbar-thumb {
-        background: var(--default-border-color);
-        border-radius: 2px;
-      }
-
-      &::-webkit-scrollbar-track {
-        background: transparent;
-      }
     }
   }
 
@@ -122,8 +200,17 @@
     }
   }
 
+  .mobile-toolbar .App-toolbar__extra-tools-trigger--mobile {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
   .mobile-toolbar .App-toolbar__extra-tools-dropdown {
-    min-width: 160px;
+    min-width: 180px;
     max-height: 50vh;
     overflow-y: auto;
     z-index: var(--zIndex-ui-styles-popup);
@@ -148,6 +235,49 @@
     width: 32px;
     height: 32px;
   }
+
+  .toolbar-collapsed-trigger {
+    position: absolute;
+    z-index: var(--zIndex-ui-top);
+    pointer-events: var(--ui-pointerEvents);
+
+    &[data-toolbar-edge="left"] {
+      left: var(
+        --toolbar-left-inset,
+        calc(env(safe-area-inset-left, 0px) + var(--editor-container-padding))
+      );
+      top: var(--toolbar-top-inset, calc(env(safe-area-inset-top, 0px) + 4rem));
+    }
+
+    &[data-toolbar-edge="right"] {
+      right: var(
+        --toolbar-right-inset,
+        calc(env(safe-area-inset-right, 0px) + var(--editor-container-padding))
+      );
+      top: var(--toolbar-top-inset, calc(env(safe-area-inset-top, 0px) + 4rem));
+    }
+
+    &[data-toolbar-edge="top"] {
+      top: var(
+        --toolbar-top-inset,
+        calc(env(safe-area-inset-top, 0px) + var(--editor-container-padding))
+      );
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    &[data-toolbar-edge="bottom"] {
+      bottom: var(
+        --toolbar-bottom-inset,
+        calc(env(safe-area-inset-bottom, 0px) + 1rem)
+      );
+      right: var(
+        --toolbar-right-inset,
+        calc(env(safe-area-inset-right, 0px) + var(--editor-container-padding))
+      );
+    }
+  }
+
   @media (pointer: coarse) {
     .mobile-toolbar .ToolIcon,
     .mobile-toolbar-undo .ToolIcon,
@@ -157,6 +287,44 @@
       min-height: 44px;
       flex-shrink: 0;
       justify-content: center;
+    }
+
+    .mobile-toolbar .mobile-toolbar__slot--start {
+      height: 44px;
+      min-height: 44px;
+    }
+
+    .mobile-toolbar .mobile-toolbar__slot--end {
+      min-width: 44px;
+      min-height: 44px;
+      height: 44px;
+    }
+
+    .mobile-toolbar--vertical .mobile-toolbar__slot--start {
+      width: 44px;
+      min-width: 44px;
+      height: 24px;
+      min-height: 24px;
+    }
+
+    .mobile-toolbar--vertical .mobile-toolbar__slot--end {
+      width: 44px;
+      min-width: 44px;
+      height: 44px;
+      min-height: 44px;
+    }
+
+    // host row-cell rules size cells along a horizontal row (SdamEx gives the
+    // trigger `min-width: 36px`); in a column the trigger keeps 44px across
+    .mobile-toolbar.mobile-toolbar--vertical
+      .mobile-toolbar__tools-row
+      .App-toolbar__extra-tools-trigger--mobile {
+      min-width: 44px;
+    }
+
+    .toolbar-collapsed-trigger > * {
+      min-width: 44px;
+      min-height: 44px;
     }
   }
 }

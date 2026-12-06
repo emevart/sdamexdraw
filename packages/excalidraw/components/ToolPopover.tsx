@@ -38,6 +38,8 @@ type ToolPopoverProps = {
   onSelect?: (type: string) => void;
   /** Override popup distance from anchor/trigger (default: 26) */
   sideOffset?: number;
+  /** Which side of the trigger the popup opens on (default: "top") */
+  side?: "top" | "bottom" | "left" | "right";
   /** Anchor element ref — popup positions relative to this instead of trigger */
   anchorRef?: React.RefObject<HTMLElement | null>;
   /** Notifies the parent when the popup opens or closes. */
@@ -58,6 +60,7 @@ export const ToolPopover = ({
   fillable = false,
   onSelect,
   sideOffset: sideOffsetProp,
+  side = "top",
   anchorRef,
   onOpenChange,
 }: ToolPopoverProps) => {
@@ -154,7 +157,7 @@ export const ToolPopover = ({
 
       <Popover.Content
         className="tool-popover-content"
-        side="top"
+        side={side}
         sideOffset={SIDE_OFFSET}
         collisionBoundary={container ?? undefined}
       >

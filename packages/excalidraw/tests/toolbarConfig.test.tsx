@@ -1,4 +1,5 @@
 import React from "react";
+import { act, fireEvent } from "@testing-library/react";
 
 import { Excalidraw } from "../index";
 import {
@@ -86,6 +87,483 @@ describe("toolbarConfig", () => {
     );
 
     expect(container.querySelector(".shapes-section")).toBeNull();
+  });
+
+  it("renders renderCollapsed at every edge when toolbarConfig.collapsed is true", async () => {
+    for (const edge of ["top", "bottom", "left", "right"] as const) {
+      const { container, getByTestId, unmount } = await render(
+        <Excalidraw
+          toolbarConfig={{
+            edge,
+            collapsed: true,
+            renderCollapsed: () => (
+              <button type="button" data-testid={`expand-${edge}`}>
+                Expand
+              </button>
+            ),
+          }}
+        />,
+      );
+
+      expect(container.querySelector(".shapes-section")).toBeNull();
+      const trigger = container.querySelector(".toolbar-collapsed-trigger");
+      expect(trigger).not.toBeNull();
+      expect(trigger?.getAttribute("data-toolbar-edge")).toBe(edge);
+      expect(getByTestId(`expand-${edge}`)).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("applies inset-bounded positioning on desktop/tablet side edges", async () => {
+    const { container } = await render(
+      <Excalidraw
+        toolbarConfig={{
+          edge: "left",
+          insets: { top: 72, bottom: 96 },
+          renderStart: () => <button data-testid="dock-handle">drag</button>,
+          renderEnd: () => (
+            <button data-testid="dock-collapse">collapse</button>
+          ),
+        }}
+      />,
+    );
+
+    const section = container.querySelector<HTMLElement>(".shapes-section");
+    expect(section).not.toBeNull();
+    expect(section?.classList.contains("shapes-section--vertical")).toBe(true);
+    expect(section?.style.getPropertyValue("--toolbar-top-inset")).toBe("72px");
+    expect(section?.style.getPropertyValue("--toolbar-bottom-inset")).toBe(
+      "96px",
+    );
+    expect(section?.style.transform).toBe("none");
+    expect(container.querySelector(".App-toolbar__slot--start")).not.toBeNull();
+    expect(container.querySelector(".App-toolbar__slot--end")).not.toBeNull();
+  });
+
+  it("overflows excess vertical desktop/tablet tools into extra menu when height is tight", async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+    class MockResizeObserver {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver =
+      MockResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const { container } = await render(
+        <Excalidraw
+          toolbarConfig={{
+            edge: "left",
+            tools: [
+              "hand",
+              "selection",
+              "freedraw",
+              "eraser",
+              "shapes",
+              "linear",
+              "text",
+              "insert",
+              "extra",
+            ],
+            renderStart: () => <button data-testid="dock-handle">drag</button>,
+            renderEnd: () => (
+              <button data-testid="dock-collapse">collapse</button>
+            ),
+          }}
+        />,
+      );
+
+      const section = container.querySelector<HTMLElement>(".shapes-section")!;
+      Object.defineProperty(section, "clientHeight", {
+        configurable: true,
+        value: 300,
+      });
+
+      await act(async () => {
+        for (const cb of callbacks) {
+          cb([], {} as ResizeObserver);
+        }
+      });
+
+      // With ~300px vertical band, lower-priority tools must move into extra.
+      expect(
+        container.querySelector('[data-testid="toolbar-linear"]'),
+      ).toBeNull();
+      expect(
+        container.querySelector('[data-testid="toolbar-freedraw"]'),
+      ).not.toBeNull();
+
+      // Open "extra tools" menu and verify overflowed linear tool is reachable.
+      const extraBtn = container.querySelector<HTMLElement>(
+        '[data-testid="toolbar-extra"]',
+      )!;
+      expect(extraBtn).not.toBeNull();
+      await act(async () => {
+        fireEvent.click(extraBtn);
+      });
+      expect(
+        document.querySelector('[data-testid="toolbar-overflow-linear"]'),
+      ).not.toBeNull();
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver;
+    }
+  });
+});
+
+// phone layout, set deterministically (as in mobileExtrasMenu.test.tsx):
+// window "resize" runs App.onResize, which refreshes the editor interface and
+// re-renders with the phone form factor from UIOptions.getFormFactor
+const renderPhone = async (ui: React.ReactElement) => {
+  const result = await render(ui);
+  act(() => {
+    window.dispatchEvent(new Event("resize"));
+  });
+  return result;
+};
+
+describe("MobileToolbar toolbarConfig layout and overflow", () => {
+  it("adds .mobile-toolbar--vertical and vertical flyout settings on left/right edges", async () => {
+    const { container } = await renderPhone(
+      <Excalidraw
+        UIOptions={{ getFormFactor: () => "phone" }}
+        toolbarConfig={{
+          edge: "left",
+          insets: { bottom: 84 },
+          tools: [
+            "hand",
+            "selection",
+            "freedraw",
+            "eraser",
+            "shapes",
+            "linear",
+            "text",
+            "insert",
+            "extra",
+          ],
+          renderStart: () => <button data-testid="phone-handle">grip</button>,
+          renderEnd: () => <button data-testid="phone-collapse">hide</button>,
+        }}
+      />,
+    );
+
+    const mobileToolbar = container.querySelector(".mobile-toolbar");
+    expect(mobileToolbar).not.toBeNull();
+    expect(mobileToolbar?.classList.contains("mobile-toolbar--vertical")).toBe(
+      true,
+    );
+    expect(mobileToolbar?.getAttribute("data-toolbar-edge")).toBe("left");
+
+    const settingsRow = container.querySelector(".mobile-settings-row");
+    expect(
+      settingsRow?.classList.contains("mobile-settings-row--vertical"),
+    ).toBe(true);
+    expect(settingsRow?.getAttribute("data-toolbar-edge")).toBe("left");
+
+    const bottomBar = container.querySelector<HTMLElement>(".App-bottom-bar");
+    expect(bottomBar?.classList.contains("App-bottom-bar--vertical")).toBe(
+      true,
+    );
+    expect(bottomBar?.style.getPropertyValue("--toolbar-bottom-inset")).toBe(
+      "84px",
+    );
+    expect(bottomBar?.style.transform).toBe("none");
+  });
+
+  it("overflows lower-priority phone tools into extra menu and keeps active tool visible", async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver =
+      MockResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const { container } = await renderPhone(
+        <Excalidraw
+          UIOptions={{ getFormFactor: () => "phone" }}
+          toolbarConfig={{
+            edge: "bottom",
+            tools: [
+              "hand",
+              "selection",
+              "freedraw",
+              "eraser",
+              "shapes",
+              "linear",
+              "text",
+              "insert",
+              "extra",
+            ],
+            renderStart: () => <button data-testid="phone-handle">grip</button>,
+            renderEnd: () => <button data-testid="phone-collapse">hide</button>,
+          }}
+        />,
+      );
+
+      const bottomBar =
+        container.querySelector<HTMLElement>(".App-bottom-bar")!;
+      expect(bottomBar).not.toBeNull();
+      Object.defineProperty(bottomBar, "clientWidth", {
+        configurable: true,
+        value: 260,
+      });
+
+      await act(async () => {
+        for (const cb of callbacks) {
+          cb([], {} as ResizeObserver);
+        }
+      });
+
+      const toolsRow = container.querySelector<HTMLElement>(
+        ".mobile-toolbar__tools-row",
+      )!;
+      expect(
+        Number(toolsRow.getAttribute("data-overflow-count")),
+      ).toBeGreaterThan(0);
+      expect(
+        container.querySelector('[data-testid="phone-handle"]'),
+      ).not.toBeNull();
+      expect(
+        container.querySelector('[data-testid="phone-collapse"]'),
+      ).not.toBeNull();
+      expect(
+        container.querySelector('[data-testid="toolbar-extra"]'),
+      ).not.toBeNull();
+      expect(
+        container.querySelector('[data-testid="toolbar-line"]'),
+      ).toBeNull();
+
+      // Open extra tools dropdown and select overflowed line tool: it must become active & visible.
+      await act(async () => {
+        fireEvent.click(
+          container.querySelector<HTMLElement>(
+            '[data-testid="toolbar-extra"]',
+          )!,
+        );
+      });
+      const overflowLine = document.querySelector<HTMLElement>(
+        '[data-testid="toolbar-overflow-linear"]',
+      );
+      expect(overflowLine).not.toBeNull();
+      await act(async () => {
+        fireEvent.click(overflowLine!);
+      });
+      expect(
+        container.querySelector('[data-testid="toolbar-line"]'),
+      ).not.toBeNull();
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver;
+    }
+  });
+
+  it("renders collapsed expand trigger on phone for every edge", async () => {
+    for (const edge of ["top", "bottom", "left", "right"] as const) {
+      const { container, getByTestId, unmount } = await renderPhone(
+        <Excalidraw
+          UIOptions={{ getFormFactor: () => "phone" }}
+          toolbarConfig={{
+            edge,
+            collapsed: true,
+            renderCollapsed: () => (
+              <button type="button" data-testid={`phone-expand-${edge}`}>
+                Expand
+              </button>
+            ),
+          }}
+        />,
+      );
+
+      expect(container.querySelector(".App-bottom-bar")).toBeNull();
+      const trigger = container.querySelector(
+        ".toolbar-collapsed-trigger--mobile",
+      );
+      expect(trigger).not.toBeNull();
+      expect(trigger?.getAttribute("data-toolbar-edge")).toBe(edge);
+      expect(getByTestId(`phone-expand-${edge}`)).toBeTruthy();
+      unmount();
+    }
+  });
+});
+
+type MockRect = { left: number; top: number; width: number; height: number };
+
+/** getBoundingClientRect stub that follows the element's own margins. */
+const stubRect = (element: HTMLElement, rect: MockRect) => {
+  element.getBoundingClientRect = () => {
+    const left = rect.left + (parseFloat(element.style.marginLeft) || 0);
+    const top = rect.top + (parseFloat(element.style.marginTop) || 0);
+    return {
+      left,
+      top,
+      x: left,
+      y: top,
+      width: rect.width,
+      height: rect.height,
+      right: left + rect.width,
+      bottom: top + rect.height,
+      toJSON: () => ({}),
+    } as DOMRect;
+  };
+};
+
+describe("styles panel and the docked toolbar (tablet)", () => {
+  it("moves the styles panel off a toolbar docked at the left edge", async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver =
+      MockResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const { container } = await render(
+        <Excalidraw
+          toolbarConfig={{
+            edge: "left",
+            renderStart: () => <button data-testid="dock-handle">drag</button>,
+            renderEnd: () => (
+              <button data-testid="dock-collapse">collapse</button>
+            ),
+          }}
+        />,
+      );
+      act(() => {
+        window.h.app.setActiveTool({ type: "freedraw" });
+      });
+
+      const toolbar = container.querySelector<HTMLElement>(
+        ".shapes-section .App-toolbar",
+      )!;
+      const panel = container.querySelector<HTMLElement>(
+        ".selected-shape-actions-container",
+      )!;
+      expect(toolbar).not.toBeNull();
+      expect(panel).not.toBeNull();
+      // measured 2026-12-06 on a 1024x768 tablet: toolbar x 16..78,
+      // y 143..745; the pen's styles panel starts at x 16, y 205
+      stubRect(toolbar, { left: 16, top: 143, width: 62, height: 602 });
+      stubRect(panel, { left: 16, top: 205, width: 53, height: 172 });
+
+      await act(async () => {
+        for (const cb of callbacks) {
+          cb([], {} as ResizeObserver);
+        }
+      });
+
+      expect(panel.style.marginLeft).toBe("70px");
+      const panelRect = panel.getBoundingClientRect();
+      const toolbarRect = toolbar.getBoundingClientRect();
+      expect(panelRect.left).toBeGreaterThanOrEqual(toolbarRect.right);
+
+      // a later measurement keeps the panel where it is (no drift)
+      await act(async () => {
+        for (const cb of callbacks) {
+          cb([], {} as ResizeObserver);
+        }
+      });
+      expect(panel.style.marginLeft).toBe("70px");
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver;
+    }
+  });
+
+  it("keeps the styles panel in place when the toolbar is docked right", async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver =
+      MockResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const { container } = await render(
+        <Excalidraw toolbarConfig={{ edge: "right" }} />,
+      );
+      act(() => {
+        window.h.app.setActiveTool({ type: "freedraw" });
+      });
+      const toolbar = container.querySelector<HTMLElement>(
+        ".shapes-section .App-toolbar",
+      )!;
+      const panel = container.querySelector<HTMLElement>(
+        ".selected-shape-actions-container",
+      )!;
+      stubRect(toolbar, { left: 946, top: 143, width: 62, height: 602 });
+      stubRect(panel, { left: 16, top: 205, width: 53, height: 172 });
+      await act(async () => {
+        for (const cb of callbacks) {
+          cb([], {} as ResizeObserver);
+        }
+      });
+      expect(panel.style.marginLeft).toBe("");
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver;
+    }
+  });
+});
+
+describe("phone shape variants", () => {
+  it("keeps each shape label inside its cell and makes the label selectable", async () => {
+    await renderPhone(
+      <Excalidraw UIOptions={{ getFormFactor: () => "phone" }} />,
+    );
+    act(() => {
+      window.h.app.setActiveTool({ type: "rectangle" });
+    });
+
+    const active = document.querySelector<HTMLElement>(
+      ".mobile-settings-row__shape--active",
+    );
+    expect(active).not.toBeNull();
+    expect(
+      active!.querySelector('[data-testid="variant-rectangle"]'),
+    ).not.toBeNull();
+    expect(
+      active!.querySelector(".mobile-settings-row__shape-label")?.textContent,
+    ).toBe("Rectangle");
+
+    const ellipseLabel = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".mobile-settings-row__shape-label",
+      ),
+    ).find((label) => label.textContent === "Ellipse");
+    expect(ellipseLabel).toBeDefined();
+    // the visible name is not a second accessible name: the button has it
+    expect(ellipseLabel!.getAttribute("aria-hidden")).toBe("true");
+    act(() => {
+      fireEvent.click(ellipseLabel!);
+    });
+    expect(window.h.state.activeTool.type).toBe("ellipse");
+    expect(
+      document
+        .querySelector(".mobile-settings-row__shape--active")
+        ?.querySelector('[data-testid="variant-ellipse"]'),
+    ).not.toBeNull();
   });
 });
 

@@ -44,6 +44,8 @@
 - **Extra tools dropdown opens upward** (`side="top"`, `DropdownMenuContent.tsx`)
 - **Bounding box / transform handles для polygon presets на mobile** (`hasBoundingBox()` + hit-test in `App.tsx`)
 - **No "Generate" header in phone extras** -- пустой слот TTD без заголовка, пункт Mermaid остаётся (#5069, `MobileToolbar.tsx`)
+- **Toolbar v2 fit** (0.30.23) -- ряд телефона и боковой столбик (телефон, планшет, ПК) держат столько инструментов, сколько влезает по замеру (`ResizeObserver` → `fitToolbarTools` в `components/toolbarFit.ts`; вытесняются по `TOOLBAR_TOOL_PRIORITY`, активный закреплён), остальные — пунктами «Дополнительных инструментов». Полоса бокового края — `toolbarConfig.insets` или `--toolbar-*-inset`. Окно свойств (`.selected-shape-actions-container`) сдвигается от панели у края и от `renderCollapsed` полем `margin` по `getStylesPanelPlacement` (`LayerUI.tsx`); на телефоне свойства внутри панели (`MobileSettingsRow`, у бокового края — окно рядом со столбиком, его containing block — `.App-bottom-bar`). Правила ячеек хоста (`excalidraw-overrides.css` в SdamEx) написаны для горизонтального ряда: 44 px в столбике держит форк (`MobileToolbar.scss`), тесты — `toolbarFit.test.ts`, `toolbarConfig.test.tsx`
+- **Shape captions in the phone row** -- ячейка фигуры = кнопка + подпись, ширина `min-content` (по самому длинному слову), слова не рвутся, подсвечена вся ячейка, нажатие на подпись выбирает фигуру; строка прокручивается с привязкой и затуханием края (`MobileSettingsRow.tsx`/`.scss`)
 
 ### Freedraw / Drawing
 

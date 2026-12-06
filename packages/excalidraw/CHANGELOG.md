@@ -11,11 +11,24 @@ The change should be grouped under one of the below section and must contain PR 
 Please add the latest change on the top under the correct section.
 -->
 
+## 0.30.23 (2026-12-06)
+
+### Features
+
+- `toolbarConfig.insets` и CSS-переменные `--toolbar-top-inset` / `--toolbar-bottom-inset` / `--toolbar-left-inset` / `--toolbar-right-inset` задают полосу панели у бокового края (по умолчанию снизу место под масштаб); необязательный `toolbarConfig.renderCollapsed` — кнопка раскрытия свёрнутой панели у края; класс `.mobile-toolbar--vertical` у панели телефона у левого и правого края.
+
+### Fixes
+
+- Телефон, панель сверху или снизу: ряд без прокрутки вбок на 360/390/430 px, кнопка сворачивания видна; узкая ручка (касание 44 px), инструменты меньшего приоритета по замеру `ResizeObserver` уходят в «Дополнительные инструменты» (`toolbarFit.ts` → `fitToolbarTools`), активный остаётся в ряду.
+- Панель у левого или правого края (телефон, планшет): столбик около 54 px, под-инструменты `MobileSettingsRow` — окном рядом на всю высоту полосы, столбик не заходит на масштаб, лишнее — в «Дополнительные инструменты»; меню и подсказки открываются к холсту; пустая полоса вокруг панели планшета пропускает касания.
+- Планшет и ПК: окно свойств инструмента или выделения не лежит под панелью у края и под кнопкой `renderCollapsed` (`toolbarFit.ts` → `getStylesPanelPlacement`, сдвиг в `LayerUI`).
+- Телефон, строка фигур: ячейка шириной по самому длинному слову подписи, подпись не выходит за ячейку и выбирает фигуру нажатием; прокрутка с привязкой и затуханием края.
+
 ## 0.30.22 (2026-12-02)
 
 ### Features
 
-- Панели доски v2 (`sdamex/billion-dollars#10046`, `#10047`, PR #39): опциональный проп `toolbarConfig` (`edge`: `top | bottom | left | right`, `collapsed`, `tools`, `renderToolbarHandle`, `renderCollapsedTrigger`) для десктопной и мобильной панелей, вертикальная раскладка, сторона `Tooltip` от края панели, токены `ContextMenu`/`Island`/`Tooltip` и сохранение `data-viewport-ui`.
+- Панели доски v2 (`sdamex/billion-dollars#10046`, `#10047`, PR #39): опциональный проп `toolbarConfig` (`edge`: `top | bottom | left | right`, `collapsed`, `tools`, `renderStart`, `renderEnd`) для десктопной и мобильной панелей, вертикальная раскладка, сторона `Tooltip` от края панели, токены `ContextMenu`/`Island`/`Tooltip` и сохранение `data-viewport-ui`.
 
 ## 0.30.21 (2026-12-02)
 

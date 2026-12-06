@@ -64,6 +64,7 @@ import "./MobileSettingsRow.scss";
 import type {
   AppClassProperties,
   AppState,
+  ToolbarEdge,
   ToolType,
   UIAppState,
 } from "../types";
@@ -134,6 +135,8 @@ export const MobileSettingsRow = ({
   app,
   isHighlighterMode,
   setAppState,
+  isVertical = false,
+  toolbarEdge,
 }: {
   appState: UIAppState;
   elementsMap: NonDeletedElementsMap | NonDeletedSceneElementsMap;
@@ -141,6 +144,8 @@ export const MobileSettingsRow = ({
   app: AppClassProperties;
   isHighlighterMode: boolean;
   setAppState: React.Component<any, AppState>["setState"];
+  isVertical?: boolean;
+  toolbarEdge?: ToolbarEdge;
 }) => {
   const targetElements = getTargetElements(elementsMap, appState);
   const { container } = useExcalidrawContainer();
@@ -213,7 +218,10 @@ export const MobileSettingsRow = ({
     <div
       className={clsx("mobile-settings-row", {
         "mobile-settings-row--collapsed": collapsed,
+        "mobile-settings-row--vertical": isVertical,
+        "mobile-settings-row--shapes": isShape,
       })}
+      data-toolbar-edge={toolbarEdge}
     >
       <div className="mobile-settings-row__content">
         {/* Stroke Color */}
@@ -314,7 +322,12 @@ export const MobileSettingsRow = ({
           return (
             <div
               key={variant.type}
-              className={isShape ? "mobile-settings-row__shape" : undefined}
+              className={
+                clsx({
+                  "mobile-settings-row__shape": isShape,
+                  "mobile-settings-row__shape--active": isShape && active,
+                }) || undefined
+              }
             >
               <ToolButton
                 className={clsx("mobile-settings-row__variant", { active })}
@@ -327,7 +340,18 @@ export const MobileSettingsRow = ({
                 data-testid={`variant-${variant.type}`}
                 onChange={() => handleVariantChange(variant.type)}
               />
-              {isShape && <span>{title}</span>}
+              {isShape && (
+                // sdamex: the visible name is a caption of the button: the
+                // cell is as wide as its longest word, so the name never
+                // leaves it; the button keeps aria-label and the tooltip
+                <span
+                  className="mobile-settings-row__shape-label"
+                  aria-hidden="true"
+                  onClick={() => handleVariantChange(variant.type)}
+                >
+                  {title}
+                </span>
+              )}
             </div>
           );
         })}

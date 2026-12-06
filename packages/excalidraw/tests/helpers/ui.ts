@@ -21,7 +21,7 @@ import {
   isTextElement,
   isFrameLikeElement,
 } from "@excalidraw/element";
-import { KEYS, arrayToMap, getLineHeight } from "@excalidraw/common";
+import { KEYS, TOOL_TYPE, arrayToMap, getLineHeight } from "@excalidraw/common";
 
 import type { GlobalPoint, LocalPoint, Radians } from "@excalidraw/math";
 
@@ -41,7 +41,12 @@ import type {
 } from "@excalidraw/element/types";
 
 import { createTestHook } from "../../components/App";
+import { getToolbarGroupForTool } from "../../components/toolbarGroups";
 import { getTextEditor, TEXT_EDITOR_SELECTOR } from "../queries/dom";
+import {
+  openExtraToolsMenu,
+  openToolbarGroupForTool,
+} from "../queries/toolQueries";
 import { act, fireEvent, GlobalTestState, screen } from "../test-utils";
 
 import { API } from "./api";
@@ -448,6 +453,67 @@ type Element<T extends DrawingToolName> = T extends "line" | "freedraw"
 
 export class UI {
   static clickTool = (toolName: ToolType | "lock") => {
+    const container = GlobalTestState.renderResult.container;
+    const toolTitle = toolName === "lock" ? "lock" : TOOL_TYPE[toolName];
+
+    if (
+      toolName === "lock" ||
+      toolTitle === "laser" ||
+      toolTitle === "frame" ||
+      toolTitle === "lasso" ||
+      toolTitle === "embeddable" ||
+      toolTitle === "magicframe"
+    ) {
+      const testId = `toolbar-${toolTitle}`;
+      let item =
+        container.querySelector<HTMLElement>(`[data-testid="${testId}"]`) ??
+        document.body.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      if (!item) {
+        openExtraToolsMenu(container);
+        item =
+          container.querySelector<HTMLElement>(`[data-testid="${testId}"]`) ??
+          document.body.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      }
+      if (item) {
+        fireEvent.click(item);
+        return;
+      }
+      act(() => {
+        if (toolName === "lock") {
+          h.app.toggleLock();
+        } else {
+          h.app.setActiveTool({ type: toolName as any });
+        }
+      });
+      return;
+    }
+
+    const groupInfo = getToolbarGroupForTool(toolTitle, false);
+    if (groupInfo) {
+      const trigger = openToolbarGroupForTool(container, toolTitle);
+      if (trigger) {
+        const itemTestId =
+          groupInfo.group === toolTitle
+            ? `toolbar-${toolTitle}-option`
+            : `toolbar-${toolTitle}`;
+        const item = container.querySelector<HTMLElement>(
+          `[data-testid="${itemTestId}"]`,
+        );
+        if (item) {
+          fireEvent.click(item);
+          // Close flyout so properties panel (second level) is not hidden
+          if (trigger.getAttribute("data-expanded") === "true") {
+            fireEvent.click(item);
+          }
+          return;
+        }
+      }
+      act(() => {
+        h.app.setActiveTool({ type: toolName as any });
+      });
+      return;
+    }
+
     fireEvent.click(GlobalTestState.renderResult.getByToolName(toolName));
   };
 

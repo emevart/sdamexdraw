@@ -37,7 +37,7 @@ import type {
 
 export type ToolbarItemView = {
   type: string;
-  icon: JSX.Element | undefined;
+  icon: React.JSX.Element | undefined;
   title: string;
   /** Tooltip text with the shortcut, as the other toolbar buttons have. */
   tooltip: string;

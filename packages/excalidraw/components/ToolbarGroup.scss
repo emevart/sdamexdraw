@@ -66,6 +66,12 @@
     padding-top: 4px;
   }
 
+  .toolbar-group-flyout__more-title {
+    grid-column: 1 / -1;
+    padding: 0.25rem;
+    font-weight: 600;
+  }
+
   .toolbar-group-flyout__item--captioned {
     flex-direction: column;
     height: auto;

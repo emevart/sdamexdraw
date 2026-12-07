@@ -355,6 +355,39 @@ describe("toolbar v2: groups (tablet, left edge)", () => {
     expect(h.state.activeTool.type).toBe("cone");
   });
 
+  it("titles the flat and the 3D part of the other shapes", async () => {
+    await renderTablet();
+    click("toolbar-shapes");
+    click("toolbar-shapes");
+    click("toolbar-more-shapes");
+    const more = document.querySelector(".toolbar-group-flyout__more")!;
+    // titles and shapes in reading order: the title stands before its part
+    const sequence = Array.from(
+      more.querySelectorAll(
+        ".toolbar-group-flyout__more-title, [data-group-item]",
+      ),
+    ).map((node) =>
+      node.classList.contains("toolbar-group-flyout__more-title")
+        ? `# ${node.textContent}`
+        : node.getAttribute("data-group-item"),
+    );
+    const flat = sequence.indexOf("# Flat");
+    const solid = sequence.indexOf("# 3D");
+    expect({ flat, solid }).toEqual({ flat: 0, solid: expect.any(Number) });
+    expect(sequence.slice(flat + 1, solid)).toEqual([
+      "triangle",
+      "rightTriangle",
+      "pentagon",
+      "hexagon",
+      "octagon",
+      "trapezoid",
+      "rightTrapezoid",
+      "semicircle",
+    ]);
+    expect(sequence[solid + 1]).toBe("prism");
+    expect(sequence).toContain("obliqueTriPrism");
+  });
+
   it("opens with Enter, walks with arrows and gives focus back on Escape", async () => {
     await renderTablet();
     click("toolbar-freedraw");

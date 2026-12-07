@@ -37,8 +37,8 @@ export const TOOLBAR_PLACES: readonly ToolbarPlaceId[] = [
   "extra",
 ];
 
-/** Shapes offered inside the shapes group behind "Other shapes". */
-export const TOOLBAR_SHAPE_PRESETS: readonly string[] = [
+/** Flat shapes behind "Other shapes", titled "Flat" there. */
+export const TOOLBAR_FLAT_SHAPE_PRESETS: readonly string[] = [
   "triangle",
   "rightTriangle",
   "pentagon",
@@ -47,6 +47,10 @@ export const TOOLBAR_SHAPE_PRESETS: readonly string[] = [
   "trapezoid",
   "rightTrapezoid",
   "semicircle",
+];
+
+/** 3D solids behind "Other shapes", titled "3D" there. */
+export const TOOLBAR_SOLID_SHAPE_PRESETS: readonly string[] = [
   "prism",
   "pyramid",
   "tetrahedron",
@@ -59,6 +63,12 @@ export const TOOLBAR_SHAPE_PRESETS: readonly string[] = [
   "truncatedCone",
   "obliqueRectPrism",
   "obliqueTriPrism",
+];
+
+/** Shapes offered inside the shapes group behind "Other shapes". */
+export const TOOLBAR_SHAPE_PRESETS: readonly string[] = [
+  ...TOOLBAR_FLAT_SHAPE_PRESETS,
+  ...TOOLBAR_SOLID_SHAPE_PRESETS,
 ];
 
 /**

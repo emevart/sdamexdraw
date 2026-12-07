@@ -12,6 +12,7 @@ import { HighlighterIcon, gridIcon } from "./icons";
 import { SHAPES, getToolShortcutKeys } from "./shapes";
 import { getToolbarPopoverSide } from "./toolbarFit";
 import {
+  TOOLBAR_FLAT_SHAPE_PRESETS,
   TOOLBAR_GROUP_HOLD_MS,
   getNextToolbarGroupIndex,
   getToolbarFlyoutBounds,
@@ -241,6 +242,13 @@ export const ToolbarGroup = ({
   const [prevIsOpen, setPrevIsOpen] = React.useState(isOpen);
   const [isMoreOpen, setIsMoreOpen] = React.useState(
     () => !!activeItem && moreItems.includes(activeItem),
+  );
+  // "Other shapes" keeps the old two parts, each under its title
+  const moreFlatItems = moreItems.filter((item) =>
+    TOOLBAR_FLAT_SHAPE_PRESETS.includes(item),
+  );
+  const moreSolidItems = moreItems.filter(
+    (item) => !TOOLBAR_FLAT_SHAPE_PRESETS.includes(item),
   );
   if (isOpen !== prevIsOpen) {
     setPrevIsOpen(isOpen);
@@ -567,7 +575,22 @@ export const ToolbarGroup = ({
             </div>
             {isMoreOpen && moreItems.length > 0 && (
               <div className="toolbar-group-flyout__more">
-                {moreItems.map((item) => renderItem(item, true))}
+                {[
+                  { title: t("toolBar.flatShapes"), part: moreFlatItems },
+                  { title: t("toolBar.solidShapes"), part: moreSolidItems },
+                ].map(({ title, part }) =>
+                  part.length > 0 ? (
+                    <React.Fragment key={title}>
+                      <div
+                        className="toolbar-group-flyout__more-title"
+                        aria-hidden="true"
+                      >
+                        {title}
+                      </div>
+                      {part.map((item) => renderItem(item, true))}
+                    </React.Fragment>
+                  ) : null,
+                )}
               </div>
             )}
           </div>,

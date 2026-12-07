@@ -20,13 +20,14 @@ import { isEraserActive } from "../appState";
 
 import "./HintViewer.scss";
 
-import type { AppClassProperties, UIAppState } from "../types";
+import type { AppClassProperties, ToolbarEdge, UIAppState } from "../types";
 
 interface HintViewerProps {
   appState: UIAppState;
   isMobile: boolean;
   editorInterface: EditorInterface;
   app: AppClassProperties;
+  toolbarEdge?: ToolbarEdge;
 }
 
 const getTaggedShortcutKey = (key: string | string[]) =>
@@ -263,6 +264,7 @@ export const HintViewer = ({
   isMobile,
   editorInterface,
   app,
+  toolbarEdge,
 }: HintViewerProps) => {
   if (appState.hintsEnabled === false) {
     return null;
@@ -293,7 +295,7 @@ export const HintViewer = ({
   });
 
   return (
-    <div className="HintViewer">
+    <div className="HintViewer" data-toolbar-edge={toolbarEdge}>
       <span>{hintJSX}</span>
     </div>
   );

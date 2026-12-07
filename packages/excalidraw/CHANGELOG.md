@@ -13,6 +13,14 @@ Please add the latest change on the top under the correct section.
 
 ## Unreleased
 
+## 0.31.2 (2026-12-07)
+
+### Fixes
+
+- Телефон: при старте строка настроек с устаревшими вариантами «выделение и лассо» больше не раскрывается сама (`MobileSettingsRow.tsx`); при панели сверху строка настроек открывается вниз, к холсту (`MobileToolbar.scss`, `MobileSettingsRow.scss`).
+- Телефон: убрано пустое место между ручкой перетаскивания и первым инструментом (`MobileToolbar.scss`: сняты `margin-inline-end/start: auto`, ряд распределён через `justify-content: space-between`), разделитель в `MobileSettingsRow` рисуется только при наличии настроек слева.
+- Панель внизу: подсказка `HintViewer` ставится над панелью (`HintViewer.tsx`, `HintViewer.scss`, `LayerUI.tsx`), не уходя за нижний край экрана.
+
 ## 0.31.1 (2026-12-07)
 
 ### Fixes

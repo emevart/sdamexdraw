@@ -234,10 +234,14 @@
   // three lines, so the row may be taller than the default cap. It scrolls
   // sideways with snapping, and its far end fades out instead of cutting the
   // edge cell; the end padding lets the last cell scroll fully clear of the
-  // fade.
-  .mobile-settings-row--shapes:not(.mobile-settings-row--vertical) {
+  // fade. The cap leaves a collapsed row alone: it outranks
+  // .mobile-settings-row--collapsed, and an open toolbar group would float
+  // over an empty band.
+  .mobile-settings-row--shapes:not(.mobile-settings-row--vertical):not(.mobile-settings-row--collapsed) {
     max-height: 10rem;
+  }
 
+  .mobile-settings-row--shapes:not(.mobile-settings-row--vertical) {
     .mobile-settings-row__content {
       scroll-snap-type: x proximity;
       scroll-padding-inline: 4px;

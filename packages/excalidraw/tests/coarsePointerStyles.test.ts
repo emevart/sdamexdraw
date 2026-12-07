@@ -273,7 +273,11 @@ it("sizes the desktop/tablet drag handle slot only on a coarse pointer", () => {
   ]) {
     const sizes = topLevelDeclarations("Toolbar.scss", selector);
     for (const property of ["width", "min-width", "height", "min-height"]) {
-      expect(sizes[property], `${selector} ${property}`).toBeUndefined();
+      expect({ selector, property, value: sizes[property] }).toEqual({
+        selector,
+        property,
+        value: undefined,
+      });
     }
   }
 

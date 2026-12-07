@@ -37,7 +37,7 @@ import type {
 
 export type ToolbarItemView = {
   type: string;
-  icon: React.ReactNode;
+  icon: JSX.Element | undefined;
   title: string;
   /** Tooltip text with the shortcut, as the other toolbar buttons have. */
   tooltip: string;
@@ -55,7 +55,7 @@ export const getToolbarItemView = (type: string): ToolbarItemView => {
   const shortcut = keys.join(` ${t("helpDialog.or")} `);
   return {
     type,
-    icon: shape?.icon ?? null,
+    icon: shape?.icon,
     title,
     tooltip: shortcut ? `${title} — ${shortcut}` : title,
   };

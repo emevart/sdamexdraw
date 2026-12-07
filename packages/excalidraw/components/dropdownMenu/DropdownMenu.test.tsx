@@ -244,12 +244,19 @@ describe("<DropdownMenu.ItemSlot/> (sdamex review 0.30.23, delta)", () => {
       });
       fireEvent.keyDown(slot, { key });
       await act(async () => {});
-      expect(onOpenChange.mock.calls, key).toEqual([[true]]);
-      expect(queryByTestId("host-menu"), key).not.toBeNull();
-      expect(
-        getByTestId("host-menu").contains(document.activeElement),
-        `focus in the host menu after ${key}`,
-      ).toBe(true);
+      // the key travels with the value: a failure names the key
+      expect({ key, calls: onOpenChange.mock.calls }).toEqual({
+        key,
+        calls: [[true]],
+      });
+      expect({ key, menu: !!queryByTestId("host-menu") }).toEqual({
+        key,
+        menu: true,
+      });
+      expect({
+        key,
+        focusInMenu: getByTestId("host-menu").contains(document.activeElement),
+      }).toEqual({ key, focusInMenu: true });
       unmount();
     }
   });

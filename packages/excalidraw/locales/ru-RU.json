@@ -358,6 +358,12 @@
     "laser": "Лазерная указка",
     "hand": "Рука (перемещение холста)",
     "extraTools": "Дополнительные инструменты",
+    "groupSelection": "Выбор",
+    "groupFreedraw": "Перо",
+    "groupShapes": "Фигуры",
+    "moreShapes": "Другие фигуры",
+    "toolLock": "Фиксация инструмента",
+    "panelSettings": "Настроить панель…",
     "mermaidToExcalidraw": "Mermaid в Excalidraw",
     "convertElementType": "Сменить тип фигуры"
   },

@@ -1,4 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import clsx from "clsx";
 
 import { capitalizeString } from "@excalidraw/common";
@@ -7,35 +13,42 @@ import { trackEvent } from "../analytics";
 
 import { t } from "../i18n";
 
-import { isHandToolActive } from "../appState";
-
 import { useTunnels } from "../context/tunnels";
 
-import { HandButton } from "./HandButton";
 import { ToolButton } from "./ToolButton";
 import DropdownMenu from "./dropdownMenu/DropdownMenu";
 
 import {
-  SelectionIcon,
-  FreedrawIcon,
-  EraserIcon,
-  RectangleIcon,
-  ArrowIcon,
   extraToolsIcon,
-  DiamondIcon,
-  EllipseIcon,
-  TriangleIcon,
-  LineIcon,
-  TextIcon,
   ImageIcon,
   frameToolIcon,
   EmbedIcon,
   laserPointerToolIcon,
-  HighlighterIcon,
+  LassoIcon,
+  LockedIcon,
+  UnlockedIcon,
   MagicIcon,
+  settingsIcon,
 } from "./icons";
 
 import { MobileSettingsRow } from "./MobileSettingsRow";
+import {
+  fitToolbarTools,
+  getToolbarPopoverSide,
+  hasToolbarSlotContent,
+  isVerticalToolbarEdge,
+} from "./toolbarFit";
+import {
+  PHONE_TOOLBAR_MIN_ITEM_SIZE,
+  TOOLBAR_SHAPE_PRESETS,
+  getToolbarLayout,
+  getToolbarPlaceForTool,
+} from "./toolbarGroups";
+import {
+  ToolbarGroup,
+  getToolbarItemView,
+  useToolbarGroups,
+} from "./ToolbarGroup";
 
 import "./ToolIcon.scss";
 import "./MobileToolbar.scss";
@@ -45,9 +58,9 @@ import type {
   AppClassProperties,
   AppState,
   ToolbarConfig,
-  ToolbarToolId,
   ToolType,
 } from "../types";
+import type { ToolbarGroupId, ToolbarPlaceId } from "./toolbarGroups";
 
 type MobileToolbarProps = {
   app: AppClassProperties;
@@ -58,353 +71,501 @@ type MobileToolbarProps = {
   toolbarConfig?: ToolbarConfig;
 };
 
+const parsePx = (value: string | null | undefined): number => {
+  if (!value) {
+    return 0;
+  }
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const isCoarsePointer = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(pointer: coarse)").matches;
+
+const COMPACT_GRIP_FALLBACK_PX = 24;
+
 export const MobileToolbar = ({
   app,
   isHighlighterMode,
-  onHandToolToggle,
   setAppState,
   renderAction,
   toolbarConfig,
 }: MobileToolbarProps) => {
   const activeTool = app.state.activeTool;
-  const [lastActiveShape, setLastActiveShape] = useState<string>("rectangle");
-  const [lastActiveLinear, setLastActiveLinear] = useState<string>("line");
   const [isExtrasOpen, setIsExtrasOpen] = useState(false);
+
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const startSlotRef = useRef<HTMLDivElement | null>(null);
+  const endSlotRef = useRef<HTMLDivElement | null>(null);
+
+  const edge = toolbarConfig?.edge ?? "bottom";
+  const isVertical = isVerticalToolbarEdge(edge);
 
   const { TTDDialogTriggerTunnel } = useTunnels();
 
-  // Keep last-active in sync
-  useEffect(() => {
-    const type = activeTool.type;
-    if (
-      [
-        "rectangle",
-        "diamond",
-        "ellipse",
-        "triangle",
-        "pentagon",
-        "hexagon",
-        "octagon",
-        "semicircle",
-        "trapezoid",
-        "rightTrapezoid",
-        "rightTriangle",
-        "prism",
-        "pyramid",
-        "tetrahedron",
-        "cylinder",
-        "sphere",
-        "cone",
-        "triangularPrism",
-        "bipyramid",
-        "truncatedPyramid",
-        "truncatedCone",
-        "obliqueRectPrism",
-        "obliqueTriPrism",
-      ].includes(type)
-    ) {
-      setLastActiveShape(type);
-    }
-    if (type === "line" || type === "arrow") {
-      setLastActiveLinear(type);
-    }
-  }, [activeTool.type]);
+  const groups = useToolbarGroups({ app, setAppState, isHighlighterMode });
 
   const handleToolChange = (toolType: string) => {
     if (app.state.activeTool.type !== toolType) {
       trackEvent("toolbar", toolType, "ui");
     }
-
-    if (toolType === "highlighter") {
-      app.setHighlighterMode(true);
-      app.setActiveTool({ type: "freedraw" });
-    } else if (toolType === "freedraw") {
-      app.setHighlighterMode(false);
-      app.setActiveTool({ type: "freedraw" });
-    } else {
-      app.setActiveTool({ type: toolType as ToolType });
-    }
+    app.setActiveTool({ type: toolType as ToolType });
   };
 
-  // Is the active tool a shape?
-  const isShapeActive = [
-    "rectangle",
-    "diamond",
-    "ellipse",
-    "triangle",
-    "pentagon",
-    "hexagon",
-    "octagon",
-    "semicircle",
-    "trapezoid",
-    "rightTrapezoid",
-    "rightTriangle",
-    "prism",
-    "pyramid",
-    "tetrahedron",
-    "cylinder",
-    "sphere",
-    "cone",
-    "triangularPrism",
-    "bipyramid",
-    "truncatedPyramid",
-    "truncatedCone",
-    "obliqueRectPrism",
-    "obliqueTriPrism",
-  ].includes(activeTool.type);
+  // host slots, rendered once: a slot exists only when the host draws
+  // something (SdamEx returns null for "Formula" on a phone)
+  const hostInsertNode = app.props.renderToolbarInsert?.(true, app.state);
+  const hostFormulaNode = app.props.renderToolbarExtra?.(true, app.state);
+  const hasHostFormula = hasToolbarSlotContent(hostFormulaNode);
+  const hasInsert = app.props.renderToolbarInsert
+    ? hasToolbarSlotContent(hostInsertNode)
+    : true;
 
-  const isLinearActive =
-    activeTool.type === "line" || activeTool.type === "arrow";
-  const isFreedrawActive = activeTool.type === "freedraw";
+  const layout = useMemo(
+    () =>
+      getToolbarLayout({
+        tools: toolbarConfig?.tools,
+        isPhone: true,
+        hasFormula: hasHostFormula,
+        hasInsert,
+      }),
+    [toolbarConfig?.tools, hasHostFormula, hasInsert],
+  );
 
-  // Shape button shows the last-used shape icon
-  const shapeIcon =
-    lastActiveShape === "diamond"
-      ? DiamondIcon
-      : lastActiveShape === "ellipse"
-      ? EllipseIcon
-      : lastActiveShape === "triangle"
-      ? TriangleIcon
-      : RectangleIcon;
-
-  const linearIcon = lastActiveLinear === "arrow" ? ArrowIcon : LineIcon;
-
-  const freedrawIcon = isHighlighterMode ? HighlighterIcon : FreedrawIcon;
-
-  // Extra tools dropdown
+  // More: its own tools, highlighted on the trigger
   const frameToolSelected = activeTool.type === "frame";
   const embeddableToolSelected = activeTool.type === "embeddable";
   const laserToolSelected = activeTool.type === "laser";
+  const lassoToolSelected = activeTool.type === "lasso";
   const extraToolSelected =
     frameToolSelected ||
     embeddableToolSelected ||
     laserToolSelected ||
+    lassoToolSelected ||
     activeTool.type === "magicframe";
-  const extraIcon = extraToolSelected
-    ? activeTool.type === "frame"
-      ? frameToolIcon
-      : activeTool.type === "embeddable"
-      ? EmbedIcon
-      : activeTool.type === "laser"
-      ? laserPointerToolIcon
-      : activeTool.type === "magicframe"
-      ? MagicIcon
-      : extraToolsIcon
+  const extraIcon = frameToolSelected
+    ? frameToolIcon
+    : embeddableToolSelected
+    ? EmbedIcon
+    : laserToolSelected
+    ? laserPointerToolIcon
+    : lassoToolSelected
+    ? LassoIcon
+    : activeTool.type === "magicframe"
+    ? MagicIcon
     : extraToolsIcon;
 
-  const slots: Partial<Record<ToolbarToolId, React.ReactNode>> = {
-    hand: (
-      <HandButton
-        key="hand"
-        checked={isHandToolActive(app.state)}
-        onChange={onHandToolToggle}
-        title={t("toolBar.hand")}
-        isMobile
-      />
-    ),
-    selection: (
+  const groupLabels: Record<ToolbarGroupId, string> = {
+    selection: capitalizeString(t("toolBar.groupSelection")),
+    freedraw: capitalizeString(t("toolBar.groupFreedraw")),
+    shapes: capitalizeString(t("toolBar.groupShapes")),
+  };
+  const getMoreItems = (group: ToolbarGroupId) =>
+    group === "shapes" && layout.hasShapePresets ? TOOLBAR_SHAPE_PRESETS : [];
+
+  const renderToolButton = (value: "eraser" | "text" | "image") => {
+    const view = getToolbarItemView(value);
+    return (
       <ToolButton
-        key="selection"
-        className={clsx({
-          active: activeTool.type === "selection",
-        })}
+        key={value}
+        className={clsx({ active: activeTool.type === value })}
         type="radio"
-        icon={SelectionIcon}
-        checked={activeTool.type === "selection"}
+        icon={view.icon}
+        checked={activeTool.type === value}
         name="editor-current-shape"
-        title={capitalizeString(t("toolBar.selection"))}
-        aria-label={capitalizeString(t("toolBar.selection"))}
-        data-testid="toolbar-selection"
-        onChange={() => handleToolChange("selection")}
+        title={view.tooltip}
+        aria-label={view.title}
+        data-testid={`toolbar-${value}`}
+        onChange={() => handleToolChange(value)}
       />
-    ),
-    freedraw: (
-      <ToolButton
-        key="freedraw"
-        className={clsx({ active: isFreedrawActive })}
-        type="radio"
-        icon={freedrawIcon}
-        checked={isFreedrawActive}
-        name="editor-current-shape"
-        title={capitalizeString(t("toolBar.freedraw"))}
-        aria-label={capitalizeString(t("toolBar.freedraw"))}
-        data-testid="toolbar-freedraw"
-        onChange={() =>
-          handleToolChange(isHighlighterMode ? "highlighter" : "freedraw")
-        }
-      />
-    ),
-    eraser: (
-      <ToolButton
-        key="eraser"
-        className={clsx({ active: activeTool.type === "eraser" })}
-        type="radio"
-        icon={EraserIcon}
-        checked={activeTool.type === "eraser"}
-        name="editor-current-shape"
-        title={capitalizeString(t("toolBar.eraser"))}
-        aria-label={capitalizeString(t("toolBar.eraser"))}
-        data-testid="toolbar-eraser"
-        onChange={() => handleToolChange("eraser")}
-      />
-    ),
-    shapes: (
-      <ToolButton
-        key="shapes"
-        className={clsx({ active: isShapeActive })}
-        type="radio"
-        icon={shapeIcon}
-        checked={isShapeActive}
-        name="editor-current-shape"
-        title={capitalizeString(t("toolBar.rectangle"))}
-        aria-label={capitalizeString(t("toolBar.rectangle"))}
-        data-testid="toolbar-rectangle"
-        onChange={() => handleToolChange(lastActiveShape)}
-      />
-    ),
-    linear: (
-      <ToolButton
-        key="linear"
-        className={clsx({ active: isLinearActive })}
-        type="radio"
-        icon={linearIcon}
-        checked={isLinearActive}
-        name="editor-current-shape"
-        title={capitalizeString(t("toolBar.line"))}
-        aria-label={capitalizeString(t("toolBar.line"))}
-        data-testid="toolbar-line"
-        onChange={() => handleToolChange(lastActiveLinear)}
-      />
-    ),
-    text: (
-      <ToolButton
-        key="text"
-        className={clsx({ active: activeTool.type === "text" })}
-        type="radio"
-        icon={TextIcon}
-        checked={activeTool.type === "text"}
-        name="editor-current-shape"
-        title={capitalizeString(t("toolBar.text"))}
-        aria-label={capitalizeString(t("toolBar.text"))}
-        data-testid="toolbar-text"
-        onChange={() => handleToolChange("text")}
-      />
-    ),
-    insert: app.props.renderToolbarInsert ? (
-      <React.Fragment key="insert">
-        {app.props.renderToolbarInsert(true, app.state)}
-      </React.Fragment>
-    ) : (
-      <ToolButton
-        key="insert"
-        className={clsx({ active: activeTool.type === "image" })}
-        type="radio"
-        icon={ImageIcon}
-        checked={activeTool.type === "image"}
-        name="editor-current-shape"
-        title={capitalizeString(t("toolBar.image"))}
-        aria-label={capitalizeString(t("toolBar.image"))}
-        data-testid="toolbar-image"
-        onChange={() => handleToolChange("image")}
-      />
-    ),
-    formula: app.props.renderToolbarExtra ? (
-      <React.Fragment key="formula">
-        {app.props.renderToolbarExtra(true, app.state)}
-      </React.Fragment>
-    ) : null,
-    extra: (
-      <DropdownMenu key="extra" open={isExtrasOpen}>
-        <DropdownMenu.Trigger
-          className={clsx(
-            "App-toolbar__extra-tools-trigger App-toolbar__extra-tools-trigger--mobile",
-            {
-              "App-toolbar__extra-tools-trigger--selected":
-                extraToolSelected || isExtrasOpen,
-            },
-          )}
-          onToggle={() => {
-            setIsExtrasOpen(!isExtrasOpen);
-            setAppState({ openMenu: null, openPopup: null });
-          }}
-          title={t("toolBar.extraTools")}
-          style={{
-            width: 36,
-            height: 36,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          {extraIcon}
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content
-          onClickOutside={() => setIsExtrasOpen(false)}
-          onSelect={() => setIsExtrasOpen(false)}
-          className="App-toolbar__extra-tools-dropdown"
-          side="top"
-          align="end"
-          sideOffset={8}
-        >
-          <DropdownMenu.Item
-            onSelect={() => app.setActiveTool({ type: "frame" })}
-            icon={frameToolIcon}
-            data-testid="toolbar-frame"
-            selected={frameToolSelected}
-          >
-            {t("toolBar.frame")}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={() => app.setActiveTool({ type: "embeddable" })}
-            icon={EmbedIcon}
-            data-testid="toolbar-embeddable"
-            selected={embeddableToolSelected}
-          >
-            {t("toolBar.embeddable")}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={() => app.setActiveTool({ type: "laser" })}
-            icon={laserPointerToolIcon}
-            data-testid="toolbar-laser"
-            selected={laserToolSelected}
-          >
-            {t("toolBar.laser")}
-          </DropdownMenu.Item>
-          {app.props.aiEnabled !== false && <TTDDialogTriggerTunnel.Out />}
-          {app.props.aiEnabled !== false && app.plugins.diagramToCode && (
-            <DropdownMenu.Item
-              onSelect={() => app.onMagicframeToolSelect()}
-              icon={MagicIcon}
-              data-testid="toolbar-magicframe"
-              badge={<DropdownMenu.Item.Badge>AI</DropdownMenu.Item.Badge>}
-            >
-              {t("toolBar.magicframe")}
-            </DropdownMenu.Item>
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu>
-    ),
+    );
   };
 
-  const defaultOrder: readonly ToolbarToolId[] = [
-    "hand",
-    "selection",
-    "freedraw",
-    "eraser",
-    "shapes",
-    "linear",
-    "text",
-    "insert",
-    "formula",
-    "extra",
-  ];
-  const toolOrder =
-    toolbarConfig?.tools && toolbarConfig.tools.length > 0
-      ? toolbarConfig.tools
-      : defaultOrder;
+  const renderPlace = (place: ToolbarPlaceId): React.ReactNode => {
+    switch (place) {
+      case "selection":
+      case "freedraw":
+      case "shapes": {
+        const items = layout.groups[place];
+        if (items.length === 0) {
+          return null;
+        }
+        const moreItems = getMoreItems(place);
+        return (
+          <ToolbarGroup
+            app={app}
+            group={place}
+            label={groupLabels[place]}
+            items={items}
+            moreItems={moreItems}
+            activeItem={groups.activeGroup === place ? groups.activeItem : null}
+            currentItem={groups.getCurrentItem(place, items, moreItems)}
+            edge={edge}
+            isOpen={groups.openGroup === place}
+            onOpenChange={(isOpen) =>
+              groups.setOpenGroup(isOpen ? place : null)
+            }
+            onSelect={groups.selectItem}
+            data-testid={`toolbar-${place}`}
+          />
+        );
+      }
+      case "eraser":
+      case "text":
+        return renderToolButton(place);
+      case "formula":
+        return hostFormulaNode;
+      case "insert":
+        return app.props.renderToolbarInsert
+          ? hostInsertNode
+          : renderToolButton("image");
+      default:
+        return null;
+    }
+  };
+
+  const rowPlaces = layout.places;
+
+  const startSlot = toolbarConfig?.renderStart?.(true, app.state);
+  const endSlot = toolbarConfig?.renderEnd?.(true, app.state);
+  const hasStartSlot = hasToolbarSlotContent(startSlot);
+  const hasEndSlot = hasToolbarSlotContent(endSlot);
+
+  const [fitMetrics, setFitMetrics] = useState<{
+    availableSize: number;
+    itemSize: number;
+    gap: number;
+  }>({
+    availableSize: 0,
+    itemSize: 44,
+    gap: 0,
+  });
+
+  const measureFit = useCallback(() => {
+    const rowEl = rowRef.current;
+    const toolbarEl = toolbarRef.current;
+    if (!rowEl || !toolbarEl) {
+      return;
+    }
+
+    const barEl = toolbarEl.closest<HTMLElement>(".App-bottom-bar") ?? rowEl;
+    const containerSize = isVertical ? barEl.clientHeight : barEl.clientWidth;
+    const coarse = isCoarsePointer();
+    const defaultItemSize = coarse ? 44 : 36;
+    // a row may shrink its cells to 40 px on a touch screen (they grow back
+    // to 44 when there is room): six places fit at 360 px (toolbar v2)
+    const fitItemSize =
+      coarse && !isVertical ? PHONE_TOOLBAR_MIN_ITEM_SIZE : defaultItemSize;
+
+    if (containerSize <= 0) {
+      setFitMetrics((prev) =>
+        prev.availableSize === 0 &&
+        prev.itemSize === fitItemSize &&
+        prev.gap === 0
+          ? prev
+          : { availableSize: 0, itemSize: fitItemSize, gap: 0 },
+      );
+      return;
+    }
+
+    const islandEl = toolbarEl.closest<HTMLElement>(".Island");
+    const islandStyle = islandEl ? window.getComputedStyle(islandEl) : null;
+    const rowStyle = window.getComputedStyle(rowEl);
+
+    const chrome = isVertical
+      ? (islandStyle
+          ? parsePx(islandStyle.paddingTop) +
+            parsePx(islandStyle.paddingBottom) +
+            parsePx(islandStyle.borderTopWidth) +
+            parsePx(islandStyle.borderBottomWidth)
+          : 0) +
+        parsePx(rowStyle.paddingTop) +
+        parsePx(rowStyle.paddingBottom)
+      : (islandStyle
+          ? parsePx(islandStyle.paddingLeft) +
+            parsePx(islandStyle.paddingRight) +
+            parsePx(islandStyle.borderLeftWidth) +
+            parsePx(islandStyle.borderRightWidth)
+          : 0) +
+        parsePx(rowStyle.paddingLeft) +
+        parsePx(rowStyle.paddingRight);
+
+    const gap = isVertical
+      ? parsePx(rowStyle.rowGap || rowStyle.gap)
+      : parsePx(rowStyle.columnGap || rowStyle.gap);
+
+    const startRect = startSlotRef.current?.getBoundingClientRect();
+    const measuredStart = startRect
+      ? isVertical
+        ? startRect.height
+        : startRect.width
+      : 0;
+    const startSize = hasStartSlot
+      ? measuredStart > 0
+        ? measuredStart
+        : COMPACT_GRIP_FALLBACK_PX
+      : 0;
+
+    const endRect = endSlotRef.current?.getBoundingClientRect();
+    const measuredEnd = endRect
+      ? isVertical
+        ? endRect.height
+        : endRect.width
+      : 0;
+    const endSize = hasEndSlot
+      ? measuredEnd > 0
+        ? measuredEnd
+        : defaultItemSize
+      : 0;
+
+    const slotGaps = (hasStartSlot ? gap : 0) + (hasEndSlot ? gap : 0);
+    const availableSize = Math.max(
+      0,
+      Math.floor(containerSize - chrome - startSize - endSize - slotGaps),
+    );
+
+    setFitMetrics((prev) =>
+      prev.availableSize === availableSize &&
+      prev.itemSize === fitItemSize &&
+      prev.gap === gap
+        ? prev
+        : { availableSize, itemSize: fitItemSize, gap },
+    );
+  }, [hasEndSlot, hasStartSlot, isVertical]);
+
+  useLayoutEffect(() => {
+    measureFit();
+    const toolbarEl = toolbarRef.current;
+    const rowEl = rowRef.current;
+    const targetEl =
+      toolbarEl?.closest<HTMLElement>(".App-bottom-bar") ?? rowEl;
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && targetEl) {
+      observer = new ResizeObserver(() => {
+        measureFit();
+      });
+      observer.observe(targetEl);
+      if (startSlotRef.current) {
+        observer.observe(startSlotRef.current);
+      }
+      if (endSlotRef.current) {
+        observer.observe(endSlotRef.current);
+      }
+    }
+
+    window.addEventListener("resize", measureFit);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measureFit);
+    };
+  }, [measureFit, edge, rowPlaces.length]);
+
+  const activePlace = getToolbarPlaceForTool(activeTool.type);
+  const { visibleTools, overflowTools, showExtra } = useMemo(
+    () =>
+      fitToolbarTools({
+        tools: rowPlaces,
+        availableSize: fitMetrics.availableSize,
+        itemSize: fitMetrics.itemSize,
+        gap: fitMetrics.gap,
+        extraSize: fitMetrics.itemSize,
+        activeToolId: activePlace,
+      }),
+    [rowPlaces, fitMetrics, activePlace],
+  );
+  const visiblePlaces = visibleTools as ToolbarPlaceId[];
+  const overflowPlaces = overflowTools as ToolbarPlaceId[];
+
+  const renderOverflowItem = (place: ToolbarPlaceId): React.ReactNode => {
+    switch (place) {
+      case "selection":
+      case "freedraw":
+      case "shapes": {
+        const items = layout.groups[place];
+        if (items.length === 0) {
+          return null;
+        }
+        const item = groups.getCurrentItem(place, items, getMoreItems(place));
+        const view = getToolbarItemView(item);
+        return (
+          <DropdownMenu.Item
+            key={`overflow-${place}`}
+            onSelect={() => groups.selectItem(item)}
+            icon={view.icon}
+            data-testid={`toolbar-overflow-${place}`}
+            selected={groups.activeGroup === place}
+          >
+            {view.title}
+          </DropdownMenu.Item>
+        );
+      }
+      case "eraser":
+      case "text": {
+        const view = getToolbarItemView(place);
+        return (
+          <DropdownMenu.Item
+            key={`overflow-${place}`}
+            onSelect={() => handleToolChange(place)}
+            icon={view.icon}
+            data-testid={`toolbar-overflow-${place}`}
+            selected={activeTool.type === place}
+          >
+            {view.title}
+          </DropdownMenu.Item>
+        );
+      }
+      case "insert":
+        if (app.props.renderToolbarInsert) {
+          return (
+            <DropdownMenu.ItemSlot
+              key="overflow-insert"
+              data-testid="toolbar-overflow-insert"
+            >
+              {hostInsertNode}
+            </DropdownMenu.ItemSlot>
+          );
+        }
+        return (
+          <DropdownMenu.Item
+            key="overflow-insert"
+            onSelect={() => handleToolChange("image")}
+            icon={ImageIcon}
+            data-testid="toolbar-overflow-insert"
+            selected={activeTool.type === "image"}
+          >
+            {capitalizeString(t("toolBar.image"))}
+          </DropdownMenu.Item>
+        );
+      case "formula":
+        return (
+          <DropdownMenu.ItemSlot
+            key="overflow-formula"
+            data-testid="toolbar-overflow-formula"
+          >
+            {hostFormulaNode}
+          </DropdownMenu.ItemSlot>
+        );
+      default:
+        return null;
+    }
+  };
+
+  // Insert lives in More on a phone (toolbar v2), at its top
+  const menuPlaces: ToolbarPlaceId[] = layout.insertInExtra
+    ? ["insert", ...overflowPlaces]
+    : overflowPlaces;
+
+  const extraDropdown = showExtra ? (
+    <DropdownMenu key="extra" open={isExtrasOpen}>
+      <DropdownMenu.Trigger
+        className={clsx(
+          "App-toolbar__extra-tools-trigger App-toolbar__extra-tools-trigger--mobile",
+          {
+            "App-toolbar__extra-tools-trigger--selected":
+              extraToolSelected || isExtrasOpen,
+            "App-toolbar__extra-tools-trigger--has-overflow":
+              overflowPlaces.length > 0,
+          },
+        )}
+        onToggle={() => {
+          setIsExtrasOpen(!isExtrasOpen);
+          groups.setOpenGroup(null);
+          setAppState({ openMenu: null, openPopup: null });
+        }}
+        title={t("toolBar.extraTools")}
+        data-testid="toolbar-extra"
+      >
+        {extraIcon}
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content
+        onClickOutside={() => setIsExtrasOpen(false)}
+        onSelect={() => setIsExtrasOpen(false)}
+        className="App-toolbar__extra-tools-dropdown"
+        side={getToolbarPopoverSide(edge)}
+        align="end"
+        sideOffset={8}
+      >
+        {menuPlaces.map((place) => renderOverflowItem(place))}
+        {menuPlaces.length > 0 && <DropdownMenu.Separator />}
+        <DropdownMenu.Item
+          onSelect={() => app.setActiveTool({ type: "laser" })}
+          icon={laserPointerToolIcon}
+          data-testid="toolbar-laser"
+          selected={laserToolSelected}
+        >
+          {t("toolBar.laser")}
+        </DropdownMenu.Item>
+        <DropdownMenu.Item
+          onSelect={() => app.setActiveTool({ type: "frame" })}
+          icon={frameToolIcon}
+          data-testid="toolbar-frame"
+          selected={frameToolSelected}
+        >
+          {t("toolBar.frame")}
+        </DropdownMenu.Item>
+        <DropdownMenu.Item
+          onSelect={() => app.setActiveTool({ type: "lasso" })}
+          icon={LassoIcon}
+          data-testid="toolbar-lasso"
+          selected={lassoToolSelected}
+        >
+          {t("toolBar.lasso")}
+        </DropdownMenu.Item>
+        <DropdownMenu.Item
+          onSelect={() => app.setActiveTool({ type: "embeddable" })}
+          icon={EmbedIcon}
+          data-testid="toolbar-embeddable"
+          selected={embeddableToolSelected}
+        >
+          {t("toolBar.embeddable")}
+        </DropdownMenu.Item>
+        <DropdownMenu.Item
+          onSelect={() => app.toggleLock()}
+          icon={activeTool.locked ? LockedIcon : UnlockedIcon}
+          data-testid="toolbar-lock"
+          selected={activeTool.locked}
+        >
+          {t("toolBar.toolLock")}
+        </DropdownMenu.Item>
+        {app.props.aiEnabled !== false && <TTDDialogTriggerTunnel.Out />}
+        {app.props.aiEnabled !== false && app.plugins.diagramToCode && (
+          <DropdownMenu.Item
+            onSelect={() => app.onMagicframeToolSelect()}
+            icon={MagicIcon}
+            data-testid="toolbar-magicframe"
+            badge={<DropdownMenu.Item.Badge>AI</DropdownMenu.Item.Badge>}
+          >
+            {t("toolBar.magicframe")}
+          </DropdownMenu.Item>
+        )}
+        {toolbarConfig?.onOpenPanelSettings && (
+          <>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item
+              onSelect={() => toolbarConfig.onOpenPanelSettings?.()}
+              icon={settingsIcon}
+              data-testid="toolbar-panel-settings"
+            >
+              {t("toolBar.panelSettings")}
+            </DropdownMenu.Item>
+          </>
+        )}
+      </DropdownMenu.Content>
+    </DropdownMenu>
+  ) : null;
 
   return (
-    <div className="mobile-toolbar">
+    <div
+      ref={toolbarRef}
+      className={clsx("mobile-toolbar", {
+        "mobile-toolbar--vertical": isVertical,
+      })}
+      data-toolbar-edge={edge}
+    >
       <MobileSettingsRow
         appState={app.state}
         elementsMap={app.scene.getNonDeletedElementsMap()}
@@ -412,11 +573,48 @@ export const MobileToolbar = ({
         app={app}
         isHighlighterMode={isHighlighterMode}
         setAppState={setAppState}
+        isVertical={isVertical}
+        toolbarEdge={edge}
+        isHidden={groups.openGroup !== null}
       />
-      <div className="mobile-toolbar__tools-row">
-        {toolbarConfig?.renderStart?.(true, app.state)}
-        {toolOrder.map((id) => slots[id] ?? null)}
-        {toolbarConfig?.renderEnd?.(true, app.state)}
+      <div
+        ref={rowRef}
+        className="mobile-toolbar__tools-row"
+        data-overflow-count={overflowPlaces.length}
+      >
+        {hasStartSlot && (
+          <div
+            ref={startSlotRef}
+            className="mobile-toolbar__slot mobile-toolbar__slot--start"
+          >
+            {startSlot}
+          </div>
+        )}
+        {visiblePlaces.map((place) => {
+          const node = renderPlace(place);
+          return node ? (
+            <div
+              key={place}
+              className="mobile-toolbar__place"
+              data-toolbar-place={place}
+            >
+              {node}
+            </div>
+          ) : null;
+        })}
+        {extraDropdown && (
+          <div className="mobile-toolbar__place" data-toolbar-place="extra">
+            {extraDropdown}
+          </div>
+        )}
+        {hasEndSlot && (
+          <div
+            ref={endSlotRef}
+            className="mobile-toolbar__slot mobile-toolbar__slot--end"
+          >
+            {endSlot}
+          </div>
+        )}
       </div>
     </div>
   );

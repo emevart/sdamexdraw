@@ -5,16 +5,22 @@
     &[data-toolbar-edge="left"] {
       position: absolute;
       left: 0;
-      top: 50%;
-      transform: translateY(-50%);
+      top: var(--toolbar-top-inset, 3.75rem);
+      bottom: var(--toolbar-bottom-inset, 4.5rem);
+      transform: none;
+      display: flex;
+      align-items: center;
       z-index: var(--zIndex-ui-top);
     }
 
     &[data-toolbar-edge="right"] {
       position: absolute;
       right: 0;
-      top: 50%;
-      transform: translateY(-50%);
+      top: var(--toolbar-top-inset, 3.75rem);
+      bottom: var(--toolbar-bottom-inset, 4.5rem);
+      transform: none;
+      display: flex;
+      align-items: center;
       z-index: var(--zIndex-ui-top);
     }
 
@@ -25,6 +31,25 @@
       transform: translateX(-50%);
       z-index: var(--zIndex-ui-top);
     }
+
+    // the side section spans the whole band between the insets while the
+    // toolbar island is centred in it: the empty band must not swallow taps
+    // and strokes on the canvas strip above and below the island (double
+    // class beats `.App-menu_top > *` regardless of stylesheet order)
+    &.shapes-section--vertical {
+      pointer-events: none;
+
+      > div {
+        max-height: 100%;
+        pointer-events: var(--ui-pointerEvents);
+      }
+    }
+  }
+
+  // a place of the toolbar v2 (a tool, a group, a host slot): a marker for
+  // the code and the tests, no box of its own
+  .App-toolbar__place {
+    display: contents;
   }
 
   .App-toolbar {
@@ -45,10 +70,35 @@
       }
     }
 
+    &__slot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    // the start slot (the host's drag handle) keeps the host's size with a
+    // mouse, as in 0.30.22; the compact 24 px grip is for touch only (see
+    // the coarse block below)
+
+    &__slot--end {
+      min-width: var(--lg-button-size, 2.25rem);
+      height: var(--lg-button-size, 2.25rem);
+
+      > * {
+        width: 100%;
+        min-width: 100%;
+        height: 100%;
+        min-height: 100%;
+        padding: 0;
+      }
+    }
+
     &--vertical {
       flex-direction: column;
       align-items: center;
-      max-height: calc(100vh - 5rem);
+      width: auto;
+      max-height: 100%;
       overflow-y: auto;
       scrollbar-width: none;
 
@@ -66,6 +116,13 @@
         height: 1px;
         margin: 0.25rem 0;
       }
+
+      .App-toolbar__slot--end {
+        width: var(--lg-button-size, 2.25rem);
+        min-width: var(--lg-button-size, 2.25rem);
+        height: var(--lg-button-size, 2.25rem);
+        min-height: var(--lg-button-size, 2.25rem);
+      }
     }
 
     &__divider {
@@ -78,6 +135,49 @@
       @include isMobile {
         margin: 0;
       }
+    }
+  }
+
+  // touch (tablet): the host's handle becomes a narrow grip, 24 px along the
+  // toolbar and a 44 px touch target across it
+  @media (pointer: coarse) {
+    .App-toolbar__slot--start {
+      width: 24px;
+      min-width: 24px;
+      height: var(--lg-button-size, 2.25rem);
+      min-height: 44px;
+
+      > * {
+        width: 24px;
+        min-width: 24px;
+        height: 100%;
+        min-height: 100%;
+        padding: 0;
+      }
+    }
+
+    .App-toolbar__slot--end {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .App-toolbar--vertical .App-toolbar__slot--start {
+      width: var(--lg-button-size, 2.25rem);
+      min-width: 44px;
+      height: 24px;
+      min-height: 24px;
+
+      > * {
+        width: 100%;
+        min-width: 100%;
+        height: 24px;
+        min-height: 24px;
+      }
+    }
+
+    .App-toolbar--vertical .App-toolbar__slot--end {
+      min-width: 44px;
+      min-height: 44px;
     }
   }
 

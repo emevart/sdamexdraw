@@ -46,6 +46,22 @@ const MenuContent = ({
     menuRef,
     useCallback(
       (event) => {
+        const target = event.target as Element | null;
+        // Keep the dropdown mounted while interacting with a portaled dialog
+        // or nested popover launched by a host overflow slot (e.g. Insert).
+        // Only a foreign container counts: a menu that itself lives inside a
+        // dialog (TTD chat history) still closes on a click beside it.
+        const portal = target?.closest?.(
+          '[role="dialog"], [data-vaul-drawer], [data-radix-popper-content-wrapper]',
+        );
+        if (
+          portal &&
+          menuRef.current &&
+          !portal.contains(menuRef.current) &&
+          !menuRef.current.contains(target)
+        ) {
+          return;
+        }
         // prevents closing if clicking on the trigger button
         if (
           !menuRef.current

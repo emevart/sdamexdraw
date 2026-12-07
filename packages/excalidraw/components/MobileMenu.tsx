@@ -11,6 +11,7 @@ import { SCROLLBAR_WIDTH, SCROLLBAR_MARGIN } from "../scene/scrollbars";
 import { ExitViewModeButton } from "./Actions";
 import { MobileToolbar } from "./MobileToolbar";
 import { FixedSideContainer } from "./FixedSideContainer";
+import { buildToolbarInsetStyle, isVerticalToolbarEdge } from "./toolbarFit";
 
 import { Island } from "./Island";
 
@@ -133,6 +134,32 @@ export const MobileMenu = ({
     );
   };
 
+  const toolbarEdge = toolbarConfig?.edge ?? "bottom";
+  const isVerticalToolbar = isVerticalToolbarEdge(toolbarEdge);
+  const insetStyle = buildToolbarInsetStyle(toolbarConfig?.insets);
+  const bottomBarStyle: React.CSSProperties = isVerticalToolbar
+    ? {
+        ...insetStyle,
+        marginBottom: 0,
+        ...(toolbarConfig
+          ? {
+              top: "var(--toolbar-top-inset, calc(env(safe-area-inset-top, 0px) + 4rem))",
+              bottom:
+                "var(--toolbar-bottom-inset, calc(env(safe-area-inset-bottom, 0px) + 4.5rem))",
+              transform: "none",
+            }
+          : {}),
+      }
+    : {
+        ...insetStyle,
+        marginBottom:
+          toolbarEdge === "top" ? 0 : SCROLLBAR_WIDTH + SCROLLBAR_MARGIN,
+      };
+  const collapsedSlot =
+    !appState.viewModeEnabled && toolbarConfig?.collapsed
+      ? toolbarConfig.renderCollapsed?.(true, appState)
+      : null;
+
   return (
     <>
       {renderSidebars()}
@@ -144,17 +171,18 @@ export const MobileMenu = ({
 
       {!appState.viewModeEnabled && !toolbarConfig?.collapsed && (
         <div
-          className="App-bottom-bar"
-          style={{
-            marginBottom: SCROLLBAR_WIDTH + SCROLLBAR_MARGIN,
-          }}
+          className={
+            isVerticalToolbar
+              ? "App-bottom-bar App-bottom-bar--vertical"
+              : "App-bottom-bar"
+          }
+          style={bottomBarStyle}
           data-viewport-ui={
-            (toolbarConfig?.edge ?? "bottom") === "top" ||
-            (toolbarConfig?.edge ?? "bottom") === "bottom"
-              ? toolbarConfig?.edge ?? "bottom"
+            toolbarEdge === "top" || toolbarEdge === "bottom"
+              ? toolbarEdge
               : "side"
           }
-          data-toolbar-edge={toolbarConfig?.edge ?? "bottom"}
+          data-toolbar-edge={toolbarEdge}
           data-fork-toolbar-v2={toolbarConfig ? "true" : undefined}
         >
           <Island className="App-toolbar">
@@ -177,6 +205,17 @@ export const MobileMenu = ({
                 </button>
               )}
           </Island>
+        </div>
+      )}
+
+      {collapsedSlot && (
+        <div
+          className="toolbar-collapsed-trigger toolbar-collapsed-trigger--mobile"
+          style={insetStyle}
+          data-toolbar-edge={toolbarEdge}
+          data-fork-toolbar-v2="true"
+        >
+          {collapsedSlot}
         </div>
       )}
 

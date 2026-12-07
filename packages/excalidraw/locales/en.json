@@ -358,6 +358,12 @@
     "laser": "Laser pointer",
     "hand": "Hand (panning tool)",
     "extraTools": "More tools",
+    "groupSelection": "Select",
+    "groupFreedraw": "Pen",
+    "groupShapes": "Shapes",
+    "moreShapes": "Other shapes",
+    "toolLock": "Keep the tool",
+    "panelSettings": "Customize toolbar…",
     "mermaidToExcalidraw": "Mermaid to Excalidraw",
     "convertElementType": "Toggle shape type"
   },

@@ -673,8 +673,25 @@ export type ToolbarToolId =
   | "insert"
   | "extra";
 
+export type ToolbarInsets = {
+  /** Top inset in px (leaves room for top bar / hamburger menu). */
+  top?: number;
+  /** Bottom inset in px (leaves room for zoom controls / bottom safe area). */
+  bottom?: number;
+  /** Left inset in px. */
+  left?: number;
+  /** Right inset in px. */
+  right?: number;
+};
+
 export type ToolbarConfig = {
-  /** Visible tools in display order (omitted or empty keeps default order). */
+  /**
+   * Visible tools in display order (omitted or empty keeps default order).
+   * Toolbar v2 folds them into eight places: "hand" and "selection" make the
+   * Selection group, "shapes" and "linear" the Shapes group (a place takes
+   * the position of its first tool), "lock" is an item of "More", "insert"
+   * is in "More" on a phone.
+   */
   tools?: readonly ToolbarToolId[];
   /** Edge to which the toolbar is docked (default: "top" on desktop, "bottom" on phone). */
   edge?: ToolbarEdge;
@@ -684,6 +701,26 @@ export type ToolbarConfig = {
   renderStart?: (isMobile: boolean, appState: UIAppState) => React.ReactNode;
   /** Optional trailing slot inside the toolbar island (e.g. collapse button). */
   renderEnd?: (isMobile: boolean, appState: UIAppState) => React.ReactNode;
+  /**
+   * Optional expand trigger rendered by the fork when `collapsed` is true,
+   * positioned cleanly inside the docked edge's safe insets (above the canvas,
+   * clear of top-bar controls and bottom-left zoom controls).
+   */
+  renderCollapsed?: (
+    isMobile: boolean,
+    appState: UIAppState,
+  ) => React.ReactNode;
+  /**
+   * Optional edge insets (px) constraining the docked toolbar inside the canvas.
+   * Can also be set via CSS custom properties `--toolbar-top-inset`,
+   * `--toolbar-bottom-inset`, `--toolbar-left-inset`, `--toolbar-right-inset`.
+   */
+  insets?: ToolbarInsets;
+  /**
+   * Opens the host's toolbar settings: "Customize toolbar…" at the end of
+   * "More" (no item without it).
+   */
+  onOpenPanelSettings?: () => void;
 };
 
 export interface ExcalidrawProps {

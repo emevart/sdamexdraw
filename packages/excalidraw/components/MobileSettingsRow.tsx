@@ -64,6 +64,7 @@ import "./MobileSettingsRow.scss";
 import type {
   AppClassProperties,
   AppState,
+  ToolbarEdge,
   ToolType,
   UIAppState,
 } from "../types";
@@ -109,6 +110,16 @@ const SHAPE_TYPES: Set<string> = new Set(
   SHAPE_VARIANTS.filter((v) => v.type !== SEP).map((v) => v.type),
 );
 
+/** Icon of a shape tool type, as in the shape row (`null` if unknown). */
+export const getShapeVariantIcon = (type: string) => {
+  for (const variant of SHAPE_VARIANTS) {
+    if (variant.type !== SEP && variant.type === type) {
+      return variant.icon;
+    }
+  }
+  return null;
+};
+
 const LINEAR_VARIANTS = [
   { type: "line", icon: LineIcon },
   { type: "arrow", icon: ArrowIcon },
@@ -134,6 +145,9 @@ export const MobileSettingsRow = ({
   app,
   isHighlighterMode,
   setAppState,
+  isVertical = false,
+  toolbarEdge,
+  isHidden = false,
 }: {
   appState: UIAppState;
   elementsMap: NonDeletedElementsMap | NonDeletedSceneElementsMap;
@@ -141,6 +155,10 @@ export const MobileSettingsRow = ({
   app: AppClassProperties;
   isHighlighterMode: boolean;
   setAppState: React.Component<any, AppState>["setState"];
+  isVertical?: boolean;
+  toolbarEdge?: ToolbarEdge;
+  /** An open group of the toolbar takes the place of the second level. */
+  isHidden?: boolean;
 }) => {
   const targetElements = getTargetElements(elementsMap, appState);
   const { container } = useExcalidrawContainer();
@@ -149,7 +167,7 @@ export const MobileSettingsRow = ({
   const hasSettings =
     !TOOLS_WITHOUT_SETTINGS.has(activeType) || targetElements.length > 0;
 
-  const collapsed = !hasSettings;
+  const collapsed = !hasSettings || isHidden;
 
   // Determine which variants to show based on active tool
   const isShape = SHAPE_TYPES.has(activeType);
@@ -213,7 +231,10 @@ export const MobileSettingsRow = ({
     <div
       className={clsx("mobile-settings-row", {
         "mobile-settings-row--collapsed": collapsed,
+        "mobile-settings-row--vertical": isVertical,
+        "mobile-settings-row--shapes": isShape,
       })}
+      data-toolbar-edge={toolbarEdge}
     >
       <div className="mobile-settings-row__content">
         {/* Stroke Color */}
@@ -314,7 +335,12 @@ export const MobileSettingsRow = ({
           return (
             <div
               key={variant.type}
-              className={isShape ? "mobile-settings-row__shape" : undefined}
+              className={
+                clsx({
+                  "mobile-settings-row__shape": isShape,
+                  "mobile-settings-row__shape--active": isShape && active,
+                }) || undefined
+              }
             >
               <ToolButton
                 className={clsx("mobile-settings-row__variant", { active })}
@@ -327,7 +353,18 @@ export const MobileSettingsRow = ({
                 data-testid={`variant-${variant.type}`}
                 onChange={() => handleVariantChange(variant.type)}
               />
-              {isShape && <span>{title}</span>}
+              {isShape && (
+                // sdamex: the visible name is a caption of the button: the
+                // cell is as wide as its longest word, so the name never
+                // leaves it; the button keeps aria-label and the tooltip
+                <span
+                  className="mobile-settings-row__shape-label"
+                  aria-hidden="true"
+                  onClick={() => handleVariantChange(variant.type)}
+                >
+                  {title}
+                </span>
+              )}
             </div>
           );
         })}

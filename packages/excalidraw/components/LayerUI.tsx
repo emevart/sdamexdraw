@@ -31,7 +31,6 @@ import {
   CompactShapeActions,
 } from "./Actions";
 import { LoadingMessage } from "./LoadingMessage";
-import { LockButton } from "./LockButton";
 import { MobileMenu } from "./MobileMenu";
 import { PasteChartDialog } from "./PasteChartDialog";
 import { Section } from "./Section";
@@ -42,7 +41,11 @@ import Footer from "./footer/Footer";
 import { isSidebarDockedAtom } from "./Sidebar/Sidebar";
 import MainMenu from "./main-menu/MainMenu";
 import { ActiveConfirmDialog } from "./ActiveConfirmDialog";
-import { useEditorInterface, useStylesPanelMode } from "./App";
+import {
+  useEditorInterface,
+  useExcalidrawContainer,
+  useStylesPanelMode,
+} from "./App";
 import { OverwriteConfirmDialog } from "./OverwriteConfirm/OverwriteConfirm";
 import { DefaultSidebar } from "./DefaultSidebar";
 import { TTDDialog } from "./TTDDialog/TTDDialog";
@@ -58,6 +61,16 @@ import { Island } from "./Island";
 import { JSONExportDialog } from "./JSONExportDialog";
 import { LaserPointerButton } from "./LaserPointerButton";
 import { Toast } from "./Toast";
+import {
+  buildToolbarInsetStyle,
+  hasToolbarSlotContent,
+  isVerticalToolbarEdge,
+  STYLES_PANEL_MIN_HEIGHT,
+} from "./toolbarFit";
+import {
+  getToolbarFlyoutBounds,
+  getToolbarFlyoutPlacement,
+} from "./toolbarGroups";
 
 import "./LayerUI.scss";
 import "./Toolbar.scss";
@@ -152,9 +165,325 @@ const LayerUI = ({
   const editorInterface = useEditorInterface();
   const stylesPanelMode = useStylesPanelMode();
   const isCompactStylesPanel = stylesPanelMode === "compact";
-  const [isSelectionPopoverOpen, setIsSelectionPopoverOpen] =
-    React.useState(false);
+  // an open group of the toolbar hides the hint and the second level
+  const [isToolbarGroupOpen, setIsToolbarGroupOpen] = React.useState(false);
+  const { container: excalidrawContainer } = useExcalidrawContainer();
   const tunnels = useInitializeTunnels();
+
+  const shapesSectionRef = React.useRef<HTMLElement | null>(null);
+  const toolbarStartSlotRef = React.useRef<HTMLDivElement | null>(null);
+  const toolbarEndSlotRef = React.useRef<HTMLDivElement | null>(null);
+  const [verticalFitMetrics, setVerticalFitMetrics] = React.useState<{
+    availableSize: number;
+    itemSize: number;
+    gap: number;
+  }>({
+    availableSize: 0,
+    itemSize: 36,
+    gap: 2,
+  });
+
+  const toolbarEdge = toolbarConfig?.edge ?? "top";
+  const isVerticalToolbar = isVerticalToolbarEdge(toolbarEdge);
+  const toolbarInsetStyle = buildToolbarInsetStyle(toolbarConfig?.insets);
+  // the desktop/tablet toolbar is mounted (see renderFixedSideContainer)
+  const isDesktopToolbarShown =
+    editorInterface.formFactor !== "phone" &&
+    !appState.viewModeEnabled &&
+    !toolbarConfig?.collapsed &&
+    appState.openDialog?.name !== "elementLinkSelector";
+  // a slot takes room only when the host draws something there: SdamEx passes
+  // renderEnd on desktop and returns null while the toolbar is not
+  // collapsible (review B1, 0.30.23)
+  const desktopStartSlot = isDesktopToolbarShown
+    ? toolbarConfig?.renderStart?.(false, appState)
+    : null;
+  const desktopEndSlot = isDesktopToolbarShown
+    ? toolbarConfig?.renderEnd?.(false, appState)
+    : null;
+  const hasDesktopStartSlot = hasToolbarSlotContent(desktopStartSlot);
+  const hasDesktopEndSlot = hasToolbarSlotContent(desktopEndSlot);
+
+  const measureVerticalToolbar = React.useCallback(() => {
+    const sectionEl = shapesSectionRef.current;
+    if (!isVerticalToolbar || !sectionEl) {
+      setVerticalFitMetrics((prev) =>
+        prev.availableSize === 0
+          ? prev
+          : { availableSize: 0, itemSize: prev.itemSize, gap: prev.gap },
+      );
+      return;
+    }
+
+    const sectionHeight = sectionEl.clientHeight;
+    const coarse =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches;
+
+    if (sectionHeight <= 0) {
+      setVerticalFitMetrics((prev) =>
+        prev.availableSize === 0
+          ? prev
+          : { availableSize: 0, itemSize: coarse ? 44 : 36, gap: 2 },
+      );
+      return;
+    }
+
+    const parsePx = (value: string | null | undefined): number => {
+      if (!value) {
+        return 0;
+      }
+      const parsed = Number.parseFloat(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+
+    const islandEl = sectionEl.querySelector<HTMLElement>(".App-toolbar");
+    const stackEl = islandEl?.querySelector<HTMLElement>(".Stack_vertical");
+    const islandStyle = islandEl ? window.getComputedStyle(islandEl) : null;
+    const stackStyle = stackEl ? window.getComputedStyle(stackEl) : null;
+
+    const chrome = islandStyle
+      ? parsePx(islandStyle.paddingTop) +
+        parsePx(islandStyle.paddingBottom) +
+        parsePx(islandStyle.borderTopWidth) +
+        parsePx(islandStyle.borderBottomWidth)
+      : 14;
+
+    const gap = stackStyle ? parsePx(stackStyle.rowGap || stackStyle.gap) : 2;
+
+    const sampleBtn = sectionEl.querySelector<HTMLElement>(
+      ".App-toolbar-container .ToolIcon",
+    );
+    const measuredBtn = sampleBtn
+      ? Math.round(sampleBtn.getBoundingClientRect().height)
+      : 0;
+    const itemSize = Math.max(coarse ? 44 : 36, measuredBtn);
+
+    const measuredStart = toolbarStartSlotRef.current
+      ? Math.round(toolbarStartSlotRef.current.getBoundingClientRect().height)
+      : 0;
+    const startSize = hasDesktopStartSlot
+      ? measuredStart > 0
+        ? measuredStart
+        : 24
+      : 0;
+
+    const measuredEnd = toolbarEndSlotRef.current
+      ? Math.round(toolbarEndSlotRef.current.getBoundingClientRect().height)
+      : 0;
+    const endSize = hasDesktopEndSlot
+      ? (measuredEnd > 0 ? measuredEnd : itemSize) + 9 + gap
+      : 0;
+
+    const penSize = appState.penDetected ? itemSize + gap : 0;
+    const slotGaps =
+      (hasDesktopStartSlot ? gap : 0) + (hasDesktopEndSlot ? gap : 0);
+
+    const availableSize = Math.max(
+      0,
+      Math.floor(
+        sectionHeight - chrome - startSize - endSize - penSize - slotGaps,
+      ),
+    );
+
+    setVerticalFitMetrics((prev) =>
+      prev.availableSize === availableSize &&
+      prev.itemSize === itemSize &&
+      prev.gap === gap
+        ? prev
+        : { availableSize, itemSize, gap },
+    );
+  }, [
+    appState.penDetected,
+    hasDesktopEndSlot,
+    hasDesktopStartSlot,
+    isVerticalToolbar,
+  ]);
+
+  React.useLayoutEffect(() => {
+    if (!isDesktopToolbarShown || !isVerticalToolbar) {
+      return;
+    }
+    measureVerticalToolbar();
+    const sectionEl = shapesSectionRef.current;
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && sectionEl) {
+      observer = new ResizeObserver(() => {
+        measureVerticalToolbar();
+      });
+      observer.observe(sectionEl);
+      if (toolbarStartSlotRef.current) {
+        observer.observe(toolbarStartSlotRef.current);
+      }
+      if (toolbarEndSlotRef.current) {
+        observer.observe(toolbarEndSlotRef.current);
+      }
+    }
+    window.addEventListener("resize", measureVerticalToolbar);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measureVerticalToolbar);
+    };
+  }, [
+    isDesktopToolbarShown,
+    isVerticalToolbar,
+    measureVerticalToolbar,
+    toolbarEdge,
+  ]);
+
+  // sdamex: toolbar v2 -- the second level (properties of the active tool or
+  // the selection) stands at the panel, on the canvas side, opposite the
+  // active tool: right of a left panel, above a bottom one, under a top one,
+  // left of a right one (getToolbarFlyoutPlacement). No corner column any
+  // more. A collapsed panel docks it at the fork's expand trigger.
+  const stylesPanelRef = React.useRef<HTMLDivElement | null>(null);
+  const collapsedTriggerRef = React.useRef<HTMLDivElement | null>(null);
+  const [stylesPanelPlacement, setStylesPanelPlacement] = React.useState<{
+    left: number;
+    top: number;
+    maxHeight: number;
+    side: "top" | "bottom" | "left" | "right";
+  } | null>(null);
+  const stylesPanelMaxHeight = appState.height - 166;
+  const hasCollapsedTrigger =
+    !appState.viewModeEnabled &&
+    !!toolbarConfig?.collapsed &&
+    !!toolbarConfig.renderCollapsed;
+  const toolbarInsets = toolbarConfig?.insets;
+
+  const measureStylesPanelPlacement = React.useCallback(() => {
+    const panelEl = stylesPanelRef.current;
+    const dockEl = toolbarConfig?.collapsed
+      ? collapsedTriggerRef.current
+      : shapesSectionRef.current?.querySelector<HTMLElement>(".App-toolbar") ??
+        null;
+
+    let next: typeof stylesPanelPlacement = null;
+    if (panelEl && dockEl) {
+      // the button of the active tool (its group too); a tool of "More"
+      // (laser, frame, lasso) docks at "More"
+      const anchorEl =
+        dockEl
+          .querySelector<HTMLElement>(
+            'input[name="editor-current-shape"]:checked',
+          )
+          ?.closest<HTMLElement>("label") ??
+        dockEl.querySelector<HTMLElement>(
+          ".App-toolbar__extra-tools-trigger--selected",
+        ) ??
+        dockEl;
+      const containerRect = excalidrawContainer?.getBoundingClientRect();
+      const bounds = getToolbarFlyoutBounds(containerRect);
+      // keep the host's top bar and the zoom controls free: the insets the
+      // side panel uses (toolbarConfig.insets, else 4rem and 4.5rem)
+      const topInset = toolbarInsets?.top ?? 64;
+      const bottomInset = toolbarInsets?.bottom ?? 72;
+      const frameTop = (containerRect?.top ?? 0) + topInset;
+      const frameBottom =
+        (containerRect && containerRect.bottom > containerRect.top
+          ? containerRect.bottom
+          : window.innerHeight) - bottomInset;
+      if (toolbarEdge !== "top" && frameTop < frameBottom) {
+        bounds.top = Math.max(bounds.top, frameTop);
+      }
+      if (toolbarEdge !== "bottom" && frameTop < frameBottom) {
+        bounds.bottom = Math.min(bounds.bottom, frameBottom);
+      }
+      const panelRect = panelEl.getBoundingClientRect();
+      const placement = getToolbarFlyoutPlacement({
+        edge: toolbarEdge,
+        dock: dockEl.getBoundingClientRect(),
+        anchor: anchorEl.getBoundingClientRect(),
+        size: { width: panelRect.width, height: panelRect.height },
+        bounds,
+      });
+      // absolute in the panel's containing block
+      const originRect = (
+        panelEl.offsetParent as HTMLElement | null
+      )?.getBoundingClientRect() ??
+        containerRect ?? { left: 0, top: 0 };
+      next = {
+        left: placement.left - originRect.left,
+        top: placement.top - originRect.top,
+        maxHeight: Math.max(STYLES_PANEL_MIN_HEIGHT, placement.maxHeight),
+        side: placement.side,
+      };
+    }
+
+    setStylesPanelPlacement((prev) =>
+      prev === next ||
+      (prev &&
+        next &&
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.maxHeight === next.maxHeight &&
+        prev.side === next.side)
+        ? prev
+        : next,
+    );
+  }, [
+    excalidrawContainer,
+    toolbarConfig?.collapsed,
+    toolbarEdge,
+    toolbarInsets?.bottom,
+    toolbarInsets?.top,
+  ]);
+
+  const selectedElementIdsKey = Object.keys(appState.selectedElementIds).join();
+  React.useLayoutEffect(() => {
+    if (editorInterface.formFactor === "phone" || appState.viewModeEnabled) {
+      setStylesPanelPlacement(null);
+      return;
+    }
+    measureStylesPanelPlacement();
+    const observed = [
+      stylesPanelRef.current,
+      shapesSectionRef.current,
+      shapesSectionRef.current?.querySelector<HTMLElement>(".App-toolbar"),
+      collapsedTriggerRef.current,
+    ].filter((el): el is HTMLElement => !!el);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && observed.length > 0) {
+      observer = new ResizeObserver(() => {
+        measureStylesPanelPlacement();
+      });
+      for (const el of observed) {
+        observer.observe(el);
+      }
+    }
+    window.addEventListener("resize", measureStylesPanelPlacement);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measureStylesPanelPlacement);
+    };
+  }, [
+    appState.activeTool.type,
+    appState.viewModeEnabled,
+    editorInterface.formFactor,
+    hasCollapsedTrigger,
+    isDesktopToolbarShown,
+    isHighlighterMode,
+    isToolbarGroupOpen,
+    measureStylesPanelPlacement,
+    selectedElementIdsKey,
+    toolbarEdge,
+  ]);
+
+  const stylesPanelStyle: React.CSSProperties | undefined = stylesPanelPlacement
+    ? {
+        position: "absolute",
+        left: stylesPanelPlacement.left,
+        top: stylesPanelPlacement.top,
+        margin: 0,
+      }
+    : undefined;
+  const stylesPanelIslandMaxHeight = stylesPanelPlacement
+    ? Math.min(
+        Math.max(stylesPanelMaxHeight, STYLES_PANEL_MIN_HEIGHT),
+        stylesPanelPlacement.maxHeight,
+      )
+    : stylesPanelMaxHeight;
 
   const spacing = isCompactStylesPanel
     ? {
@@ -245,7 +574,7 @@ const LayerUI = ({
             style={{
               // we want to make sure this doesn't overflow so subtracting the
               // approximate height of hamburgerMenu + footer
-              maxHeight: `${appState.height - 166}px`,
+              maxHeight: `${stylesPanelIslandMaxHeight}px`,
             }}
           >
             <CompactShapeActions
@@ -263,7 +592,7 @@ const LayerUI = ({
             style={{
               // we want to make sure this doesn't overflow so subtracting the
               // approximate height of hamburgerMenu + footer
-              maxHeight: `${appState.height - 166}px`,
+              maxHeight: `${stylesPanelIslandMaxHeight}px`,
             }}
             data-viewport-ui="side"
             data-viewport-ui-name="stylesPanel"
@@ -301,39 +630,52 @@ const LayerUI = ({
           >
             {renderCanvasActions()}
             <div
+              ref={stylesPanelRef}
               className={clsx("selected-shape-actions-container", {
                 "selected-shape-actions-container--compact":
                   isCompactStylesPanel,
+                "selected-shape-actions-container--docked":
+                  !!stylesPanelPlacement,
               })}
+              data-side={stylesPanelPlacement?.side}
+              style={stylesPanelStyle}
             >
-              {shouldRenderSelectedShapeActions && renderSelectedShapeActions()}
+              {shouldRenderSelectedShapeActions &&
+                !isToolbarGroupOpen &&
+                renderSelectedShapeActions()}
             </div>
           </Stack.Col>
           {!appState.viewModeEnabled &&
             !toolbarConfig?.collapsed &&
             appState.openDialog?.name !== "elementLinkSelector" &&
             (() => {
-              const toolbarEdge = toolbarConfig?.edge ?? "top";
-              const isVerticalToolbar =
-                toolbarEdge === "left" || toolbarEdge === "right";
-              const configuredTools =
-                toolbarConfig?.tools && toolbarConfig.tools.length > 0
-                  ? toolbarConfig.tools
-                  : null;
-              const showLockButton =
-                !configuredTools || configuredTools.includes("lock");
-              const startSlot = toolbarConfig?.renderStart?.(false, appState);
-              const endSlot = toolbarConfig?.renderEnd?.(false, appState);
               const ToolbarInnerStack = isVerticalToolbar
                 ? Stack.Col
                 : Stack.Row;
+              const shapesSectionStyle: React.CSSProperties | undefined =
+                isVerticalToolbar
+                  ? {
+                      ...toolbarInsetStyle,
+                      ...(toolbarConfig
+                        ? {
+                            top: "var(--toolbar-top-inset, 3.75rem)",
+                            bottom: "var(--toolbar-bottom-inset, 4.5rem)",
+                            transform: "none",
+                          }
+                        : {}),
+                    }
+                  : Object.keys(toolbarInsetStyle).length > 0
+                  ? toolbarInsetStyle
+                  : undefined;
 
               return (
                 <Section
                   heading="shapes"
+                  sectionRef={shapesSectionRef}
                   className={clsx("shapes-section", {
                     "shapes-section--vertical": isVerticalToolbar,
                   })}
+                  style={shapesSectionStyle}
                   data-toolbar-edge={toolbarEdge}
                   data-fork-toolbar-v2={toolbarConfig ? "true" : undefined}
                 >
@@ -368,7 +710,7 @@ const LayerUI = ({
                               toolbarConfig ? "true" : undefined
                             }
                           >
-                            {!isSelectionPopoverOpen && !isVerticalToolbar && (
+                            {!isToolbarGroupOpen && !isVerticalToolbar && (
                               <HintViewer
                                 appState={appState}
                                 isMobile={
@@ -380,7 +722,14 @@ const LayerUI = ({
                             )}
                             {heading}
                             <ToolbarInnerStack gap={spacing.toolbarInnerRowGap}>
-                              {startSlot}
+                              {hasDesktopStartSlot && (
+                                <div
+                                  ref={toolbarStartSlotRef}
+                                  className="App-toolbar__slot App-toolbar__slot--start"
+                                >
+                                  {desktopStartSlot}
+                                </div>
+                              )}
                               <PenModeButton
                                 zenModeEnabled={appState.zenModeEnabled}
                                 checked={appState.penMode}
@@ -388,18 +737,6 @@ const LayerUI = ({
                                 title={t("toolBar.penMode")}
                                 penDetected={appState.penDetected}
                               />
-                              {showLockButton && (
-                                <LockButton
-                                  checked={appState.activeTool.locked}
-                                  onChange={onLockToggle}
-                                  title={t("toolBar.lock")}
-                                />
-                              )}
-
-                              {showLockButton && (
-                                <div className="App-toolbar__divider" />
-                              )}
-
                               <ShapesSwitcher
                                 setAppState={setAppState}
                                 activeTool={appState.activeTool}
@@ -407,14 +744,33 @@ const LayerUI = ({
                                 app={app}
                                 isHighlighterMode={isHighlighterMode}
                                 toolbarConfig={toolbarConfig}
-                                onSelectionPopoverOpenChange={
-                                  setIsSelectionPopoverOpen
+                                onGroupOpenChange={setIsToolbarGroupOpen}
+                                onLockToggle={onLockToggle}
+                                availableMainSize={
+                                  isVerticalToolbar
+                                    ? verticalFitMetrics.availableSize
+                                    : undefined
+                                }
+                                toolbarItemSize={
+                                  isVerticalToolbar
+                                    ? verticalFitMetrics.itemSize
+                                    : undefined
+                                }
+                                toolbarGap={
+                                  isVerticalToolbar
+                                    ? verticalFitMetrics.gap
+                                    : undefined
                                 }
                               />
-                              {endSlot && (
+                              {hasDesktopEndSlot && (
                                 <>
                                   <div className="App-toolbar__divider" />
-                                  {endSlot}
+                                  <div
+                                    ref={toolbarEndSlotRef}
+                                    className="App-toolbar__slot App-toolbar__slot--end"
+                                  >
+                                    {desktopEndSlot}
+                                  </div>
                                 </>
                               )}
                             </ToolbarInnerStack>
@@ -632,6 +988,17 @@ const LayerUI = ({
           >
             {renderWelcomeScreen && <tunnels.WelcomeScreenCenterTunnel.Out />}
             {renderFixedSideContainer()}
+            {hasCollapsedTrigger && (
+              <div
+                ref={collapsedTriggerRef}
+                className="toolbar-collapsed-trigger"
+                style={toolbarInsetStyle}
+                data-toolbar-edge={toolbarEdge}
+                data-fork-toolbar-v2="true"
+              >
+                {toolbarConfig?.renderCollapsed?.(false, appState)}
+              </div>
+            )}
             <Footer
               appState={appState}
               actionManager={actionManager}

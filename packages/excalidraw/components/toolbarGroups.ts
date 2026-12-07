@@ -451,9 +451,14 @@ export const getToolbarFlyoutPlacement = ({
   }
 
   const maxWidth = Math.max(0, bounds.right - bounds.left);
+  // a row that fits the panel stays within the panel's edges; a wider one may
+  // use the screen beyond them
+  const fitsDock = width <= dock.right - dock.left;
+  const rowLeft = fitsDock ? Math.max(bounds.left, dock.left) : bounds.left;
+  const rowRight = fitsDock ? Math.min(bounds.right, dock.right) : bounds.right;
   const left = Math.max(
     bounds.left,
-    clamp(anchor.left, bounds.left, bounds.right - width),
+    clamp(anchor.left, rowLeft, rowRight - width),
   );
   if (edge === "top") {
     const top = dock.bottom + gap;

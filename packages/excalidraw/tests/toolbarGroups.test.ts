@@ -367,6 +367,30 @@ describe("direction of a group and of the second level", () => {
     expect(placement.maxHeight).toBe(700 - 8 - 8);
   });
 
+  it("bottom panel on a 360 px phone: a row narrower than the panel ends at the panel's edge", () => {
+    // the panel is inset from the screen edge more than the screen margin
+    const placement = getToolbarFlyoutPlacement({
+      edge: "bottom",
+      dock: { left: 14, top: 709, right: 346, bottom: 764 },
+      anchor: { left: 70, top: 715, right: 114, bottom: 759 },
+      size: { width: 282, height: 52 },
+      bounds: { left: 8, top: 8, right: 352, bottom: 772 },
+    });
+    expect(placement.left).toBe(346 - 282);
+    expect(placement.left + 282).toBeLessThanOrEqual(346);
+  });
+
+  it("a row wider than the panel may use the screen beyond it", () => {
+    const placement = getToolbarFlyoutPlacement({
+      edge: "bottom",
+      dock: { left: 100, top: 700, right: 300, bottom: 754 },
+      anchor: { left: 250, top: 705, right: 294, bottom: 749 },
+      size: { width: 240, height: 56 },
+      bounds: { left: 8, top: 8, right: 352, bottom: 836 },
+    });
+    expect(placement.left).toBe(352 - 240);
+  });
+
   it("top panel: the row stands under the panel", () => {
     const placement = getToolbarFlyoutPlacement({
       edge: "top",

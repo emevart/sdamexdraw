@@ -69,10 +69,14 @@
     overflow: visible;
   }
 
+  .mobile-toolbar[data-toolbar-edge="top"] {
+    flex-direction: column-reverse;
+  }
+
   .mobile-toolbar__tools-row {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
     padding: 0 2px;
     // no gap in a row: cells are 40-44 px wide (toolbar v2, see the coarse
     // block); the column keeps its 2 px gap
@@ -103,7 +107,6 @@
     width: 24px;
     min-width: 24px;
     height: 36px;
-    margin-inline-end: auto;
 
     > * {
       width: 24px;
@@ -117,7 +120,6 @@
   .mobile-toolbar__slot--end {
     min-width: 36px;
     height: 36px;
-    margin-inline-start: auto;
 
     > * {
       min-width: 100%;

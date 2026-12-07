@@ -1,11 +1,69 @@
+import { existsSync, readFileSync } from "fs";
+import { resolve } from "path";
+import { fileURLToPath, pathToFileURL } from "url";
+
 import React from "react";
 import { act, fireEvent } from "@testing-library/react";
+// sass 1.51 declares its types outside package "exports", so tsc cannot see them.
+// @ts-ignore
+import { compileString } from "sass";
 
 import { Excalidraw } from "../index";
 
 import { render, unmountComponent } from "./test-utils";
 
 import type { ToolbarConfig, ToolbarToolId } from "../types";
+
+const compileComponentScss = (file: string): string => {
+  const path = resolve(__dirname, "../components", file);
+  const sourceUrl = pathToFileURL(path);
+  return compileString(readFileSync(path, "utf8"), {
+    importers: [
+      {
+        canonicalize(specifier: string): URL | null {
+          if (!specifier.startsWith(".")) {
+            return null;
+          }
+          const moduleUrl = new URL(`${specifier}.scss`, sourceUrl.href);
+          return existsSync(fileURLToPath(moduleUrl.href)) ? moduleUrl : null;
+        },
+        load(moduleUrl: URL) {
+          return {
+            contents: readFileSync(fileURLToPath(moduleUrl.href), "utf8"),
+            syntax: "scss",
+          };
+        },
+      },
+    ],
+  }).css;
+};
+
+const normalizeSelector = (selector: string) =>
+  selector.replace(/"/g, "").trim();
+
+const topLevelDeclarations = (file: string, selector: string) => {
+  const target = normalizeSelector(selector);
+  const css = compileComponentScss(file).replace(
+    /@media[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g,
+    "",
+  );
+  const declarations: Record<string, string> = {};
+  for (const match of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const selectors = match[1].split(",").map(normalizeSelector);
+    if (!selectors.includes(target)) {
+      continue;
+    }
+    for (const line of match[2].split(";")) {
+      const index = line.indexOf(":");
+      if (index > 0) {
+        declarations[line.slice(0, index).trim()] = line
+          .slice(index + 1)
+          .trim();
+      }
+    }
+  }
+  return declarations;
+};
 
 const { h } = window;
 
@@ -704,5 +762,123 @@ describe("toolbar v2: phone", () => {
     expect(lassoItem.classList.contains("dropdown-menu-item--selected")).toBe(
       true,
     );
+  });
+
+  it("keeps all groups and settings row collapsed on startup at top and bottom edges", async () => {
+    for (const edge of ["top", "bottom"] as const) {
+      unmountComponent();
+      await renderPhone({ edge });
+      expect(h.state.activeTool.type).toBe("selection");
+      expect(flyout("selection")).toBeNull();
+      expect(flyout("freedraw")).toBeNull();
+      expect(flyout("shapes")).toBeNull();
+
+      const settingsRow = document.querySelector(".mobile-settings-row");
+      expect(settingsRow).not.toBeNull();
+      expect(
+        settingsRow!.classList.contains("mobile-settings-row--collapsed"),
+      ).toBe(true);
+      expect(byTestId("variant-selection")).toBeNull();
+      expect(byTestId("variant-lasso")).toBeNull();
+      expect(
+        settingsRow!.querySelector(".mobile-settings-row__separator"),
+      ).toBeNull();
+    }
+  });
+
+  it("opens groups and settings row toward the canvas on phone-top and phone-right", async () => {
+    await renderPhone({ edge: "top" });
+    click("toolbar-selection");
+    const topFlyout = flyout("selection");
+    expect(topFlyout).not.toBeNull();
+    expect(topFlyout!.getAttribute("data-orientation")).toBe("row");
+    expect(topFlyout!.getAttribute("data-side")).toBe("bottom");
+
+    // phone-top: settings row sits below the tools row (toward the canvas)
+    const topToolbar = topLevelDeclarations(
+      "MobileToolbar.scss",
+      '.excalidraw .mobile-toolbar[data-toolbar-edge="top"]',
+    );
+    expect(topToolbar["flex-direction"]).toBe("column-reverse");
+    const topSettings = topLevelDeclarations(
+      "MobileSettingsRow.scss",
+      '.excalidraw .mobile-settings-row[data-toolbar-edge="top"]',
+    );
+    expect(topSettings["border-top"]).toContain("1px solid");
+    expect(topSettings["border-bottom"]).toBe("0");
+
+    unmountComponent();
+    await renderPhone({ edge: "right" });
+    click("toolbar-selection");
+    const rightFlyout = flyout("selection");
+    expect(rightFlyout).not.toBeNull();
+    expect(rightFlyout!.getAttribute("data-orientation")).toBe("column");
+    expect(rightFlyout!.getAttribute("data-side")).toBe("left");
+  });
+
+  it("has no empty auto-margin gap next to the grip and no dangling separator in phone row", async () => {
+    const startSlot = topLevelDeclarations(
+      "MobileToolbar.scss",
+      ".excalidraw .mobile-toolbar__slot--start",
+    );
+    const endSlot = topLevelDeclarations(
+      "MobileToolbar.scss",
+      ".excalidraw .mobile-toolbar__slot--end",
+    );
+    const toolsRow = topLevelDeclarations(
+      "MobileToolbar.scss",
+      ".excalidraw .mobile-toolbar__tools-row",
+    );
+    expect(startSlot["margin-inline-end"]).toBeUndefined();
+    expect(endSlot["margin-inline-start"]).toBeUndefined();
+    expect(toolsRow["justify-content"]).toBe("space-between");
+
+    // when a tool with settings + variants is active, the separator has
+    // property controls before it (never first child)
+    await renderPhone({ edge: "bottom" });
+    click("toolbar-freedraw");
+    const content = document.querySelector(".mobile-settings-row__content")!;
+    const separator = content.querySelector(".mobile-settings-row__separator");
+    expect(separator).not.toBeNull();
+    expect(content.firstElementChild).not.toBe(separator);
+  });
+});
+
+describe("toolbar v2: HintViewer placement by toolbar edge", () => {
+  it("places HintViewer above a bottom toolbar, below a top toolbar, and hides it on side edges", async () => {
+    await renderTablet({ edge: "bottom" });
+    const bottomHint = document.querySelector(".HintViewer");
+    expect(bottomHint).not.toBeNull();
+    expect(bottomHint!.getAttribute("data-toolbar-edge")).toBe("bottom");
+
+    const bottomHintStyles = topLevelDeclarations(
+      "HintViewer.scss",
+      '.excalidraw .HintViewer[data-toolbar-edge="bottom"]',
+    );
+    expect(bottomHintStyles.top).toBe("auto");
+    expect(bottomHintStyles.bottom).toBe("100%");
+    expect(bottomHintStyles["margin-top"]).toBe("0");
+    expect(bottomHintStyles["margin-bottom"]).toBe("0.5rem");
+
+    unmountComponent();
+    await renderTablet({ edge: "top" });
+    const topHint = document.querySelector(".HintViewer");
+    expect(topHint).not.toBeNull();
+    expect(topHint!.getAttribute("data-toolbar-edge")).toBe("top");
+
+    for (const side of ["left", "right"] as const) {
+      unmountComponent();
+      await renderTablet({ edge: side });
+      expect(document.querySelector(".HintViewer")).toBeNull();
+    }
+  });
+
+  it("opens a group toward the canvas on desktop right edge as well", async () => {
+    await renderTablet({ edge: "right" });
+    click("toolbar-selection");
+    const column = flyout("selection");
+    expect(column).not.toBeNull();
+    expect(column!.getAttribute("data-orientation")).toBe("column");
+    expect(column!.getAttribute("data-side")).toBe("left");
   });
 });

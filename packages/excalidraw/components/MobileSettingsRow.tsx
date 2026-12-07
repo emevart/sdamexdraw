@@ -28,8 +28,6 @@ import { useExcalidrawContainer } from "./App";
 import { ToolButton } from "./ToolButton";
 
 import {
-  SelectionIcon,
-  LassoIcon,
   FreedrawIcon,
   HighlighterIcon,
   RectangleIcon,
@@ -130,13 +128,14 @@ const FREEDRAW_VARIANTS = [
   { type: "highlighter", icon: HighlighterIcon },
 ] as const;
 
-const SELECTION_VARIANTS = [
-  { type: "selection", icon: SelectionIcon },
-  { type: "lasso", icon: LassoIcon },
-] as const;
-
-/** Tools that have no settings row */
-const TOOLS_WITHOUT_SETTINGS = new Set(["eraser", "hand", "laser"]);
+/** Tools that have no settings row when nothing is selected */
+const TOOLS_WITHOUT_SETTINGS = new Set([
+  "eraser",
+  "hand",
+  "laser",
+  "selection",
+  "lasso",
+]);
 
 export const MobileSettingsRow = ({
   appState,
@@ -173,7 +172,6 @@ export const MobileSettingsRow = ({
   const isShape = SHAPE_TYPES.has(activeType);
   const isLinear = activeType === "line" || activeType === "arrow";
   const isFreedraw = activeType === "freedraw";
-  const isSelection = activeType === "selection" || activeType === "lasso";
 
   const handleVariantChange = (type: string) => {
     if (app.state.activeTool.type !== type && type !== "highlighter") {
@@ -186,11 +184,6 @@ export const MobileSettingsRow = ({
     } else if (type === "freedraw") {
       app.setHighlighterMode(false);
       app.setActiveTool({ type: "freedraw" });
-    } else if (type === "selection" || type === "lasso") {
-      app.setActiveTool({ type });
-      setAppState({
-        preferredSelectionTool: { type, initialized: true },
-      });
     } else {
       app.setActiveTool({ type: type as ToolType });
     }
@@ -223,8 +216,6 @@ export const MobileSettingsRow = ({
     variants = LINEAR_VARIANTS;
   } else if (isFreedraw) {
     variants = FREEDRAW_VARIANTS;
-  } else if (isSelection) {
-    variants = SELECTION_VARIANTS;
   }
 
   return (
@@ -306,8 +297,8 @@ export const MobileSettingsRow = ({
           showDelete
         />
 
-        {/* Separator before tool variants */}
-        {variants.length > 0 && (
+        {/* Separator before tool variants (only when leading controls exist) */}
+        {hasSettings && variants.length > 0 && (
           <div className="mobile-settings-row__separator" />
         )}
 

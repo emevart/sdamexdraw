@@ -718,6 +718,7 @@ const LayerUI = ({
                                 }
                                 editorInterface={editorInterface}
                                 app={app}
+                                toolbarEdge={toolbarEdge}
                               />
                             )}
                             {heading}

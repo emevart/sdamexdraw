@@ -16,6 +16,15 @@
     border-bottom-color: transparent;
   }
 
+  .mobile-settings-row[data-toolbar-edge="top"] {
+    border-bottom: 0;
+    border-top: 1px solid var(--default-border-color);
+
+    &.mobile-settings-row--collapsed {
+      border-top-color: transparent;
+    }
+  }
+
   // Side flyout beside the column; its containing block is the bar between
   // the top and bottom insets (MobileToolbar.scss), so 100% is the band.
   .mobile-settings-row--vertical {

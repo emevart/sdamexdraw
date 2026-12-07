@@ -139,9 +139,7 @@ export const MobileToolbar = ({
   const frameToolSelected = activeTool.type === "frame";
   const embeddableToolSelected = activeTool.type === "embeddable";
   const laserToolSelected = activeTool.type === "laser";
-  const lassoToolSelected =
-    activeTool.type === "lasso" &&
-    app.state.preferredSelectionTool.type !== "lasso";
+  const lassoToolSelected = activeTool.type === "lasso";
   const extraToolSelected =
     frameToolSelected ||
     embeddableToolSelected ||
@@ -525,16 +523,14 @@ export const MobileToolbar = ({
         >
           {t("toolBar.embeddable")}
         </DropdownMenu.Item>
-        {layout.lockInExtra && (
-          <DropdownMenu.Item
-            onSelect={() => app.toggleLock()}
-            icon={activeTool.locked ? LockedIcon : UnlockedIcon}
-            data-testid="toolbar-lock"
-            selected={activeTool.locked}
-          >
-            {t("toolBar.toolLock")}
-          </DropdownMenu.Item>
-        )}
+        <DropdownMenu.Item
+          onSelect={() => app.toggleLock()}
+          icon={activeTool.locked ? LockedIcon : UnlockedIcon}
+          data-testid="toolbar-lock"
+          selected={activeTool.locked}
+        >
+          {t("toolBar.toolLock")}
+        </DropdownMenu.Item>
         {app.props.aiEnabled !== false && <TTDDialogTriggerTunnel.Out />}
         {app.props.aiEnabled !== false && app.plugins.diagramToCode && (
           <DropdownMenu.Item

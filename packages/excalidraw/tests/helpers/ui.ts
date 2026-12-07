@@ -474,43 +474,40 @@ export class UI {
           container.querySelector<HTMLElement>(`[data-testid="${testId}"]`) ??
           document.body.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
       }
-      if (item) {
-        fireEvent.click(item);
-        return;
+      if (!item) {
+        throw new Error(
+          `Unable to find extra toolbar item "${testId}" for tool "${toolName}"`,
+        );
       }
-      act(() => {
-        if (toolName === "lock") {
-          h.app.toggleLock();
-        } else {
-          h.app.setActiveTool({ type: toolName as any });
-        }
-      });
+      fireEvent.click(item);
       return;
     }
 
     const groupInfo = getToolbarGroupForTool(toolTitle, false);
     if (groupInfo) {
       const trigger = openToolbarGroupForTool(container, toolTitle);
-      if (trigger) {
-        const itemTestId =
-          groupInfo.group === toolTitle
-            ? `toolbar-${toolTitle}-option`
-            : `toolbar-${toolTitle}`;
-        const item = container.querySelector<HTMLElement>(
-          `[data-testid="${itemTestId}"]`,
+      if (!trigger) {
+        throw new Error(
+          `Unable to find toolbar group trigger "toolbar-${groupInfo.group}" for tool "${toolName}"`,
         );
-        if (item) {
-          fireEvent.click(item);
-          // Close flyout so properties panel (second level) is not hidden
-          if (trigger.getAttribute("data-expanded") === "true") {
-            fireEvent.click(item);
-          }
-          return;
-        }
       }
-      act(() => {
-        h.app.setActiveTool({ type: toolName as any });
-      });
+      const itemTestId =
+        groupInfo.group === toolTitle
+          ? `toolbar-${toolTitle}-option`
+          : `toolbar-${toolTitle}`;
+      const item = container.querySelector<HTMLElement>(
+        `[data-testid="${itemTestId}"]`,
+      );
+      if (!item) {
+        throw new Error(
+          `Unable to find toolbar group item "${itemTestId}" for tool "${toolName}"`,
+        );
+      }
+      fireEvent.click(item);
+      // Close flyout so properties panel (second level) is not hidden
+      if (trigger.getAttribute("data-expanded") === "true") {
+        fireEvent.click(item);
+      }
       return;
     }
 

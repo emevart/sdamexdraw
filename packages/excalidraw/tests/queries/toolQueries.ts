@@ -79,6 +79,14 @@ export const openExtraToolsMenu = (
   return extraTrigger;
 };
 
+const _queryAllByToolName = (
+  container: HTMLElement,
+  tool: ToolType | "lock",
+) => {
+  const toolTitle = tool === "lock" ? "lock" : TOOL_TYPE[tool];
+  return queryToolElements(container, `toolbar-${toolTitle}`);
+};
+
 const _getAllByToolName = (container: HTMLElement, tool: ToolType | "lock") => {
   const toolTitle = tool === "lock" ? "lock" : TOOL_TYPE[tool];
   const testId = `toolbar-${toolTitle}`;
@@ -110,8 +118,16 @@ const getMultipleError = (_container: any, tool: any) =>
 const getMissingError = (_container: any, tool: any) =>
   `Unable to find an element with tool name: ${tool}`;
 
+export const queryAllByToolName = _queryAllByToolName;
+
+export const [queryByToolName] = buildQueries<(ToolType | "lock")[]>(
+  _queryAllByToolName,
+  getMultipleError,
+  getMissingError,
+);
+
 export const [
-  queryByToolName,
+  ,
   getAllByToolName,
   getByToolName,
   findAllByToolName,

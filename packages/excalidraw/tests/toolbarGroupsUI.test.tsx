@@ -56,28 +56,49 @@ const stubRect = (element: Element, rect: Rect) => {
     } as DOMRect);
 };
 
-/** ResizeObserver stub: `fire()` runs every observer callback once. */
+/** ResizeObserver stub: tracks observed elements and disconnection. */
 const mockResizeObserver = () => {
-  const callbacks: ResizeObserverCallback[] = [];
+  const entries: {
+    cb: ResizeObserverCallback;
+    targets: Set<Element>;
+    disconnected: boolean;
+  }[] = [];
   const OriginalResizeObserver = globalThis.ResizeObserver;
   class MockResizeObserver {
+    private entry: typeof entries[number];
     constructor(cb: ResizeObserverCallback) {
-      callbacks.push(cb);
+      this.entry = { cb, targets: new Set(), disconnected: false };
+      entries.push(this.entry);
     }
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    observe(target: Element) {
+      this.entry.targets.add(target);
+    }
+    unobserve(target: Element) {
+      this.entry.targets.delete(target);
+    }
+    disconnect() {
+      this.entry.disconnected = true;
+      this.entry.targets.clear();
+    }
   }
   globalThis.ResizeObserver =
     MockResizeObserver as unknown as typeof ResizeObserver;
   return {
-    fire: async () => {
+    fire: async (target?: Element) => {
       await act(async () => {
-        for (const cb of callbacks) {
-          cb([], {} as ResizeObserver);
+        for (const entry of entries) {
+          if (entry.disconnected) {
+            continue;
+          }
+          if (target && !entry.targets.has(target)) {
+            continue;
+          }
+          entry.cb([], {} as ResizeObserver);
         }
       });
     },
+    isObserving: (target: Element) =>
+      entries.some((entry) => !entry.disconnected && entry.targets.has(target)),
     restore: () => {
       globalThis.ResizeObserver = OriginalResizeObserver;
     },
@@ -101,9 +122,13 @@ const renderTablet = (config: Partial<ToolbarConfig> = {}) =>
     />,
   );
 
-const renderPhone = async (config: Partial<ToolbarConfig> = {}) => {
+const renderPhone = async (
+  config: Partial<ToolbarConfig> = {},
+  initialData?: React.ComponentProps<typeof Excalidraw>["initialData"],
+) => {
   const result = await render(
     <Excalidraw
+      initialData={initialData}
       UIOptions={{ getFormFactor: () => "phone" }}
       renderToolbarInsert={() => (
         <button type="button" data-testid="host-insert">
@@ -191,8 +216,41 @@ describe("toolbar v2: eight places (tablet)", () => {
     click("toolbar-extra");
     expect(byTestId("toolbar-laser")).not.toBeNull();
     expect(byTestId("toolbar-panel-settings")).toBeNull();
-    // "lock" is not among the host's tools: no tool lock either
-    expect(byTestId("toolbar-lock")).toBeNull();
+    // tool lock is always in "More", even without "lock" in host tools
+    expect(byTestId("toolbar-lock")).not.toBeNull();
+  });
+
+  it("renders valid ARIA on group triggers, more shapes button and lock item without Q shortcut", async () => {
+    await renderTablet();
+    const shapesTrigger = byTestId("toolbar-shapes")!;
+    expect(shapesTrigger.getAttribute("aria-haspopup")).toBe("menu");
+    expect(shapesTrigger.getAttribute("aria-expanded")).toBe("false");
+
+    click("toolbar-shapes");
+    click("toolbar-shapes");
+    expect(shapesTrigger.getAttribute("aria-expanded")).toBe("true");
+
+    const moreShapes = byTestId("toolbar-more-shapes")!;
+    expect(moreShapes.getAttribute("role")).toBe("menuitem");
+    expect(moreShapes.getAttribute("aria-expanded")).toBe("false");
+    click("toolbar-more-shapes");
+    expect(moreShapes.getAttribute("aria-expanded")).toBe("true");
+
+    click("toolbar-extra");
+    const lockItem = byTestId("toolbar-lock")!;
+    expect(lockItem.getAttribute("aria-checked")).toBeNull();
+    expect(lockItem.querySelector(".dropdown-menu-item__shortcut")).toBeNull();
+    expect(lockItem.classList.contains("dropdown-menu-item--selected")).toBe(
+      false,
+    );
+
+    click("toolbar-lock");
+    click("toolbar-extra");
+    expect(
+      byTestId("toolbar-lock")!.classList.contains(
+        "dropdown-menu-item--selected",
+      ),
+    ).toBe(true);
   });
 });
 
@@ -338,9 +396,11 @@ describe("toolbar v2: groups (tablet, left edge)", () => {
     });
     expect(flyout("shapes")).not.toBeNull();
     expect(h.state.activeTool.type).toBe("rectangle");
-    // the click that ends the long press does not close it again
+    // the click that ends the long press does not close it again; a touch
+    // browser sends pointerleave right after pointerup, before the click
     act(() => {
       fireEvent.pointerUp(trigger, { pointerType: "touch" });
+      fireEvent.pointerLeave(trigger, { pointerType: "touch" });
       fireEvent.click(trigger);
     });
     expect(flyout("shapes")).not.toBeNull();
@@ -355,6 +415,84 @@ describe("toolbar v2: groups (tablet, left edge)", () => {
     expect(row!.getAttribute("data-side")).toBe("bottom");
     click("toolbar-hand");
     expect(h.state.activeTool.type).toBe("hand");
+  });
+
+  it("syncs Other shapes section with the active tool on every open", async () => {
+    localStorage.setItem(
+      TOOLBAR_GROUP_MEMORY_KEY,
+      JSON.stringify({ desktop: { shapes: "cone" } }),
+    );
+    await renderTablet();
+    // activate remembered preset ("cone"), then open via Enter
+    click("toolbar-shapes");
+    expect(h.state.activeTool.type).toBe("cone");
+
+    const trigger = byTestId("toolbar-shapes")!;
+    trigger.focus();
+    act(() => {
+      fireEvent.keyDown(trigger, { key: "Enter" });
+    });
+    expect(byTestId("toolbar-more-shapes")!.getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    expect(byTestId("toolbar-cone")).not.toBeNull();
+    expect(document.activeElement).toBe(byTestId("toolbar-cone"));
+
+    // switch back to a main shape, close and reopen: Other shapes collapses
+    act(() => {
+      h.app.setActiveTool({ type: "rectangle" });
+    });
+    act(() => {
+      fireEvent.keyDown(document, { key: "Escape" });
+    });
+    expect(flyout("shapes")).toBeNull();
+
+    click("toolbar-shapes");
+    expect(flyout("shapes")).not.toBeNull();
+    expect(byTestId("toolbar-more-shapes")!.getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    expect(byTestId("toolbar-cone")).toBeNull();
+  });
+
+  it("ignores right-click hold and clears holdFired on pointer leave", async () => {
+    await renderTablet();
+    const trigger = byTestId("toolbar-shapes")!;
+
+    act(() => {
+      fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 2 });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(flyout("shapes")).toBeNull();
+
+    // primary long press followed by pointerLeave (no click) resets holdFired
+    act(() => {
+      fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(flyout("shapes")).not.toBeNull();
+    act(() => {
+      fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
+    });
+    act(() => {
+      fireEvent.keyDown(document, { key: "Escape" });
+    });
+    expect(flyout("shapes")).toBeNull();
+
+    // next regular tap opens the active group on the first click (not swallowed)
+    click("toolbar-shapes");
+    expect(flyout("shapes")).not.toBeNull();
+  });
+
+  it("does not click or open groups when using queryByToolName / queryAllByToolName", async () => {
+    const { queryByToolName, queryAllByToolName } = await renderTablet();
+    expect(queryByToolName("rectangle")).toBeNull();
+    expect(queryAllByToolName("rectangle")).toEqual([]);
+    expect(flyout("shapes")).toBeNull();
   });
 });
 
@@ -461,5 +599,77 @@ describe("toolbar v2: phone", () => {
     expect(group).not.toBeNull();
     expect(group!.getAttribute("data-orientation")).toBe("column");
     expect(group!.getAttribute("data-side")).toBe("right");
+  });
+
+  it("repositions the open flyout when .App-toolbar resizes after settings row collapses", async () => {
+    const mock = mockResizeObserver();
+    try {
+      await renderPhone();
+      const dock = document.querySelector<HTMLElement>(".App-toolbar")!;
+      const triggerLabel = byTestId("toolbar-shapes")!.closest("label")!;
+      // initial measurement while MobileSettingsRow is still expanded
+      stubRect(dock, { left: 8, top: 600, width: 344, height: 160 });
+      stubRect(triggerLabel, { left: 160, top: 710, width: 44, height: 44 });
+
+      click("toolbar-shapes");
+      click("toolbar-shapes");
+      const group = flyout("shapes")!;
+      expect(group).not.toBeNull();
+      stubRect(group, { left: 0, top: 0, width: 200, height: 56 });
+      expect(mock.isObserving(dock)).toBe(true);
+
+      await mock.fire(dock);
+      expect(group.style.top).toBe(`${600 - 8 - 56}px`);
+
+      // MobileSettingsRow finishes collapsing: .App-toolbar shrinks down
+      stubRect(dock, { left: 8, top: 700, width: 344, height: 60 });
+      await mock.fire(dock);
+      expect(group.style.top).toBe(`${700 - 8 - 56}px`);
+
+      act(() => {
+        fireEvent.keyDown(document, { key: "Escape" });
+      });
+      expect(mock.isObserving(dock)).toBe(false);
+    } finally {
+      mock.restore();
+    }
+  });
+
+  it("keeps lasso in More even when preferredSelectionTool is lasso", async () => {
+    await renderPhone(
+      {},
+      {
+        appState: {
+          preferredSelectionTool: { type: "lasso", initialized: true },
+        },
+      },
+    );
+    expect(h.state.activeTool.type).toBe("lasso");
+    expect(h.state.preferredSelectionTool.type).toBe("lasso");
+
+    const selectionInput = byTestId("toolbar-selection") as HTMLInputElement;
+    expect(selectionInput.checked).toBe(false);
+    expect(selectionInput.closest("label")!.classList.contains("active")).toBe(
+      false,
+    );
+
+    const storedRaw = localStorage.getItem(TOOLBAR_GROUP_MEMORY_KEY);
+    if (storedRaw) {
+      const stored = JSON.parse(storedRaw);
+      expect(stored.phone?.selection).not.toBe("lasso");
+    }
+
+    const extraTrigger = byTestId("toolbar-extra")!;
+    expect(
+      extraTrigger.classList.contains(
+        "App-toolbar__extra-tools-trigger--selected",
+      ),
+    ).toBe(true);
+
+    click("toolbar-extra");
+    const lassoItem = byTestId("toolbar-lasso")!;
+    expect(lassoItem.classList.contains("dropdown-menu-item--selected")).toBe(
+      true,
+    );
   });
 });

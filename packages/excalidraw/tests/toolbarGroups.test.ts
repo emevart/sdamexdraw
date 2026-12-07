@@ -89,8 +89,8 @@ describe("getToolbarLayout: eight places", () => {
       "arrow",
     ]);
     expect(layout.hasShapePresets).toBe(true);
-    // "lock" is not configured: no tool lock in "More"
-    expect(layout.lockInExtra).toBe(false);
+    // tool lock is always in "More", even when "lock" is omitted from tools
+    expect(layout.lockInExtra).toBe(true);
     expect(layout.insertInExtra).toBe(false);
   });
 

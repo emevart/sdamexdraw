@@ -92,6 +92,7 @@ it.each([
   ],
   ["ContextMenu.scss", ".excalidraw .context-menu-item"],
   ["ToolPopover.scss", ".excalidraw .tool-popover-content .ToolIcon"],
+  ["ToolbarGroup.scss", ".excalidraw .toolbar-group-flyout .ToolIcon"],
   ["ColorPicker/ColorPicker.scss", ".excalidraw .color-picker__button"],
   ["ColorPicker/ColorPicker.scss", ".excalidraw .color-picker-swatch"],
   [
@@ -287,4 +288,16 @@ it("sizes the desktop/tablet drag handle slot only on a coarse pointer", () => {
       "height",
     ),
   ).toBe("24px");
+});
+
+// review M1: in a horizontal phone row, the extra button is a direct flex item
+// (two display: contents wrappers) and must flex like the other cells instead
+// of stretching to width: 100%
+it("keeps the phone horizontal extra trigger sized as a 40-44px flex cell", () => {
+  const mobile = coarseRules("MobileToolbar.scss");
+  const selector =
+    ".excalidraw .mobile-toolbar:not(.mobile-toolbar--vertical) .mobile-toolbar__place .App-toolbar__extra-tools-trigger--mobile";
+  expect(declaration(mobile, selector, "flex")).toBe("0 1 44px");
+  expect(declaration(mobile, selector, "min-width")).toBe("40px");
+  expect(declaration(mobile, selector, "width")).toBeUndefined();
 });

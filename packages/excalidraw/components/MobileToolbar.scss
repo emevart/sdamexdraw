@@ -299,17 +299,17 @@
     // a phone row: a cell takes 44 px when there is room and gives way to
     // 40 px, so six places fit at 360 px with the grip and the collapse
     // button (PHONE_TOOLBAR_MIN_ITEM_SIZE in toolbarGroups.ts)
-    .mobile-toolbar:not(.mobile-toolbar--vertical) .mobile-toolbar__place > * {
+    .mobile-toolbar:not(.mobile-toolbar--vertical) .mobile-toolbar__place > *,
+    .mobile-toolbar:not(.mobile-toolbar--vertical)
+      .mobile-toolbar__place
+      .App-toolbar__extra-tools-trigger--mobile {
       flex: 0 1 44px;
       min-width: 40px;
     }
 
     .mobile-toolbar:not(.mobile-toolbar--vertical)
       .mobile-toolbar__place
-      .ToolIcon,
-    .mobile-toolbar:not(.mobile-toolbar--vertical)
-      .mobile-toolbar__place
-      .App-toolbar__extra-tools-trigger--mobile {
+      .ToolIcon {
       width: 100%;
       min-width: 40px;
     }

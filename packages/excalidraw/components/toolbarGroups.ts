@@ -138,7 +138,9 @@ export const getToolbarLayout = ({
   const has = (id: ToolbarToolId) => configured.includes(id);
 
   const insertInExtra = isPhone && hasInsert && has("insert");
-  const lockInExtra = has("lock");
+  // tool lock lives in "More" unconditionally (as laser, frame and lasso do),
+  // regardless of whether the host's tools list includes "lock"
+  const lockInExtra = true;
 
   const places: ToolbarPlaceId[] = [];
   for (const id of configured) {
@@ -154,7 +156,7 @@ export const getToolbarLayout = ({
     }
     places.push(place);
   }
-  if (!places.includes("extra") && (insertInExtra || lockInExtra)) {
+  if (!places.includes("extra") && (insertInExtra || has("lock"))) {
     places.push("extra");
   }
 

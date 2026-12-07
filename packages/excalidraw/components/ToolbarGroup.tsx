@@ -64,24 +64,13 @@ export const getToolbarItemView = (type: string): ToolbarItemView => {
 const MORE_SHAPES_TEST_ID = "toolbar-more-shapes";
 
 /**
- * The group and item of the active tool. The preferred selection tool may be
- * the lasso (a phone's default): the tool the editor returns to after
- * drawing; then the group is active (as before v2), and its arrow item
- * stays a choice that switches the lasso off.
+ * The group and item of the active tool. Lasso lives in "More" (even when it
+ * is the preferred selection tool on a phone), so it belongs to no group.
  */
 const getActiveGroupItem = (
   app: AppClassProperties,
   isHighlighterMode: boolean,
-) => {
-  const activeType = app.state.activeTool.type;
-  if (
-    activeType === "lasso" &&
-    app.state.preferredSelectionTool.type === "lasso"
-  ) {
-    return { group: "selection" as const, item: "lasso" };
-  }
-  return getToolbarGroupForTool(activeType, isHighlighterMode);
-};
+) => getToolbarGroupForTool(app.state.activeTool.type, isHighlighterMode);
 
 /**
  * State shared by the groups of one toolbar: the last tool of each group
@@ -249,9 +238,16 @@ export const ToolbarGroup = ({
   const pendingPenRef = useRef(false);
   const [placement, setPlacement] =
     React.useState<ToolbarFlyoutPlacement | null>(null);
+  const [prevIsOpen, setPrevIsOpen] = React.useState(isOpen);
   const [isMoreOpen, setIsMoreOpen] = React.useState(
     () => !!activeItem && moreItems.includes(activeItem),
   );
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      setIsMoreOpen(!!activeItem && moreItems.includes(activeItem));
+    }
+  }
 
   const isActive = activeItem !== null;
   const current = getToolbarItemView(currentItem);
@@ -263,6 +259,10 @@ export const ToolbarGroup = ({
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
+  };
+  const cancelHold = () => {
+    clearHold();
+    holdFiredRef.current = false;
   };
   useEffect(() => clearHold, []);
 
@@ -339,6 +339,10 @@ export const ToolbarGroup = ({
     if (typeof ResizeObserver !== "undefined" && flyoutRef.current) {
       observer = new ResizeObserver(() => measure());
       observer.observe(flyoutRef.current);
+      const dockEl = labelRef.current?.closest<HTMLElement>(".App-toolbar");
+      if (dockEl && dockEl !== flyoutRef.current) {
+        observer.observe(dockEl);
+      }
     }
     window.addEventListener("resize", measure);
     return () => {
@@ -543,6 +547,7 @@ export const ToolbarGroup = ({
                 <Tooltip label={moreLabel}>
                   <button
                     type="button"
+                    role="menuitem"
                     aria-label={moreLabel}
                     aria-expanded={isMoreOpen}
                     data-group-item="more"
@@ -578,6 +583,9 @@ export const ToolbarGroup = ({
         "ToolIcon--group-open": isOpen,
       })}
       onPointerDown={(event) => {
+        if (event.pointerType === "mouse" && event.button !== 0) {
+          return;
+        }
         if (event.pointerType === "pen" && !app.state.penDetected) {
           pendingPenRef.current = true;
         }
@@ -593,9 +601,19 @@ export const ToolbarGroup = ({
         }, TOOLBAR_GROUP_HOLD_MS);
       }}
       onPointerUp={clearHold}
-      onPointerLeave={clearHold}
-      onPointerCancel={clearHold}
+      onPointerLeave={(event) => {
+        // a touch browser sends pointerleave after pointerup and before the
+        // click that ends a long press: keep holdFired for that click
+        if (event.pointerType === "mouse") {
+          cancelHold();
+        } else {
+          clearHold();
+        }
+      }}
+      onPointerCancel={cancelHold}
     >
+      {/* radio trigger also opens the group menu on second tap / Enter / Space */}
+      {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
       <input
         ref={inputRef}
         className="ToolIcon_type_radio ToolIcon_size_medium"
@@ -612,6 +630,8 @@ export const ToolbarGroup = ({
           });
         }}
         aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
         data-expanded={isOpen}
         data-testid={testId}
       />

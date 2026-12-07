@@ -1115,9 +1115,7 @@ export const ShapesSwitcher = ({
 
   const frameToolSelected = activeTool.type === "frame";
   const laserToolSelected = activeTool.type === "laser";
-  const lassoToolSelected =
-    activeTool.type === "lasso" &&
-    app.state.preferredSelectionTool.type !== "lasso";
+  const lassoToolSelected = activeTool.type === "lasso";
   const embeddableToolSelected = activeTool.type === "embeddable";
 
   const renderToolButton = (value: "eraser" | "text" | "image") => {
@@ -1404,20 +1402,14 @@ export const ShapesSwitcher = ({
           >
             {t("toolBar.embeddable")}
           </DropdownMenu.Item>
-          {layout.lockInExtra && (
-            <DropdownMenu.Item
-              onSelect={() =>
-                onLockToggle ? onLockToggle() : app.toggleLock()
-              }
-              icon={activeTool.locked ? LockedIcon : UnlockedIcon}
-              shortcut={KEYS.Q.toLocaleUpperCase()}
-              data-testid="toolbar-lock"
-              selected={activeTool.locked}
-              aria-checked={activeTool.locked}
-            >
-              {t("toolBar.toolLock")}
-            </DropdownMenu.Item>
-          )}
+          <DropdownMenu.Item
+            onSelect={() => (onLockToggle ? onLockToggle() : app.toggleLock())}
+            icon={activeTool.locked ? LockedIcon : UnlockedIcon}
+            data-testid="toolbar-lock"
+            selected={activeTool.locked}
+          >
+            {t("toolBar.toolLock")}
+          </DropdownMenu.Item>
           {toolbarConfig?.onOpenPanelSettings && (
             <>
               <DropdownMenu.Separator />

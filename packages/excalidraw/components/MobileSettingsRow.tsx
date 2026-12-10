@@ -303,20 +303,16 @@ export const MobileSettingsRow = ({
         )}
 
         {/* Tool variants */}
-        {isShape && (
-          <div className="mobile-settings-row__group-title">
-            {t("toolBar.flatShapes")}
-          </div>
-        )}
+        {/* Подписи групп фигур убраны (founder 10.12.2026): плоские и
+            объёмные и так различимы; SEP — просто разделитель. */}
         {variants.map((variant, idx) => {
           if (variant.type === SEP) {
             return (
               <div
                 key={`sep-${idx}`}
-                className="mobile-settings-row__group-title"
-              >
-                {t("toolBar.solidShapes")}
-              </div>
+                className="mobile-settings-row__separator"
+                aria-hidden="true"
+              />
             );
           }
 

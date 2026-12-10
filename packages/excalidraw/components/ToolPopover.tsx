@@ -161,16 +161,13 @@ export const ToolPopover = ({
         sideOffset={SIDE_OFFSET}
         collisionBoundary={container ?? undefined}
       >
-        {namePrefix === "shapeType" && (
-          <div className="tool-popover-group-title">
-            {t("toolBar.flatShapes")}
-          </div>
-        )}
         {options.map(({ type, icon, title }, idx) =>
           type === "---" ? (
-            <div key={`sep-${idx}`} className="tool-popover-group-title">
-              {t("toolBar.solidShapes")}
-            </div>
+            <div
+              key={`sep-${idx}`}
+              className="tool-popover-group-title"
+              aria-hidden="true"
+            />
           ) : (
             <div
               key={type}

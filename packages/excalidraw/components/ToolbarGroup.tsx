@@ -576,17 +576,11 @@ export const ToolbarGroup = ({
             {isMoreOpen && moreItems.length > 0 && (
               <div className="toolbar-group-flyout__more">
                 {[
-                  { title: t("toolBar.flatShapes"), part: moreFlatItems },
-                  { title: t("toolBar.solidShapes"), part: moreSolidItems },
-                ].map(({ title, part }) =>
+                  { part: moreFlatItems },
+                  { part: moreSolidItems },
+                ].map(({ part }, partIndex) =>
                   part.length > 0 ? (
-                    <React.Fragment key={title}>
-                      <div
-                        className="toolbar-group-flyout__more-title"
-                        aria-hidden="true"
-                      >
-                        {title}
-                      </div>
+                    <React.Fragment key={partIndex}>
                       {part.map((item) => renderItem(item, true))}
                     </React.Fragment>
                   ) : null,

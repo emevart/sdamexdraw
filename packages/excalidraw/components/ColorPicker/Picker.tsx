@@ -22,7 +22,7 @@ import { ShadeList } from "./ShadeList";
 import {
   activeColorPickerSectionAtom,
   getColorNameAndShadeFromColor,
-  getMostUsedCustomColors,
+  getRecentCustomColors,
   isCustomColor,
 } from "./colorPickerUtils";
 import { colorPickerKeyNavHandler } from "./keyboardNavHandlers";
@@ -72,7 +72,7 @@ export const Picker = React.forwardRef(
       if (type === "canvasBackground") {
         return [];
       }
-      return getMostUsedCustomColors(elements, type, palette);
+      return getRecentCustomColors(elements, type, palette);
     });
 
     const [activeColorPickerSection, setActiveColorPickerSection] = useAtom(

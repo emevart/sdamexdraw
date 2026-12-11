@@ -49,7 +49,13 @@ export const isCustomColor = ({
   return !paletteValues.includes(color);
 };
 
-export const getMostUsedCustomColors = (
+/**
+ * Пользовательские цвета в порядке давности использования на холсте
+ * (founder 10.12.2026: «часто используемые» = последние, не частотные):
+ * ключ сортировки — индекс последнего элемента с этим цветом (позже =
+ * недавнее), при равенстве — частотность. Раньше сортировалось по частоте.
+ */
+export const getRecentCustomColors = (
   elements: readonly ExcalidrawElement[],
   type: "elementBackground" | "elementStroke",
   palette: ColorPaletteCustom,
@@ -57,33 +63,30 @@ export const getMostUsedCustomColors = (
   const elementColorTypeMap = {
     elementBackground: "backgroundColor",
     elementStroke: "strokeColor",
-  };
+  } as const;
+  const key = elementColorTypeMap[type];
 
-  const colors = elements.filter((element) => {
+  const stats = new Map<string, { count: number; lastIndex: number }>();
+  elements.forEach((element, index) => {
     if (element.isDeleted) {
-      return false;
+      return;
     }
-
-    const color =
-      element[elementColorTypeMap[type] as "backgroundColor" | "strokeColor"];
-
-    return isCustomColor({ color, palette });
-  });
-
-  const colorCountMap = new Map<string, number>();
-  colors.forEach((element) => {
-    const color =
-      element[elementColorTypeMap[type] as "backgroundColor" | "strokeColor"];
-    if (colorCountMap.has(color)) {
-      colorCountMap.set(color, colorCountMap.get(color)! + 1);
+    const color = element[key];
+    if (!isCustomColor({ color, palette })) {
+      return;
+    }
+    const entry = stats.get(color);
+    if (entry) {
+      entry.count += 1;
+      entry.lastIndex = index;
     } else {
-      colorCountMap.set(color, 1);
+      stats.set(color, { count: 1, lastIndex: index });
     }
   });
 
-  return [...colorCountMap.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map((c) => c[0])
+  return [...stats.entries()]
+    .sort((a, b) => b[1].lastIndex - a[1].lastIndex || b[1].count - a[1].count)
+    .map(([color]) => color)
     .slice(0, MAX_CUSTOM_COLORS_USED_IN_CANVAS);
 };
 

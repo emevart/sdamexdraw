@@ -1057,6 +1057,8 @@ class App extends React.Component<AppProps, AppState> {
   // creation together with it (#5050).
   private pendingArrowKeyMoveCapture = false;
   lastPointerDownEvent: React.PointerEvent<HTMLElement> | null = null;
+  /** sdamex: the last press before the window lost focus, see EVENT.FOCUS */
+  private pointerDownBeforeBlur: App["lastPointerDownEvent"] = null;
   lastPointerUpEvent: React.PointerEvent<HTMLElement> | PointerEvent | null =
     null;
   // TODO this is a hack and we should ideally unify touch and pointer events
@@ -4003,11 +4005,21 @@ class App extends React.Component<AppProps, AppState> {
         this.onGestureEnd as any,
         false,
       ),
+      addEventListener(window, EVENT.BLUR, () => {
+        this.pointerDownBeforeBlur = this.lastPointerDownEvent;
+      }),
       addEventListener(
         window,
         EVENT.FOCUS,
         () => {
-          this.maybeCleanupAfterMissingPointerUp(null);
+          // sdamex: differs from upstream, which cleans up on every focus. When
+          // focus was in an iframe, the press on the canvas itself returns it:
+          // focus comes right after pointerdown, and the cleanup cut the live
+          // stroke to a dot. A pointerup can only be lost by a press made
+          // before the window was left.
+          if (this.lastPointerDownEvent === this.pointerDownBeforeBlur) {
+            this.maybeCleanupAfterMissingPointerUp(null);
+          }
           // browsers (chrome?) tend to free up memory a lot, which results
           // in canvas context being cleared. Thus re-render on focus.
           this.triggerRender(true);

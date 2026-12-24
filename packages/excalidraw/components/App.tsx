@@ -1057,6 +1057,15 @@ class App extends React.Component<AppProps, AppState> {
   // creation together with it (#5050).
   private pendingArrowKeyMoveCapture = false;
   lastPointerDownEvent: React.PointerEvent<HTMLElement> | null = null;
+  /**
+   * sdamex: the window is without focus and the last press made before that,
+   * see EVENT.FOCUS. With focus in an iframe `document.hasFocus()` is true.
+   */
+  private isWindowBlurred =
+    typeof document !== "undefined" &&
+    (!document.hasFocus() ||
+      document.activeElement instanceof HTMLIFrameElement);
+  private pointerDownBeforeBlur: App["lastPointerDownEvent"] = null;
   lastPointerUpEvent: React.PointerEvent<HTMLElement> | PointerEvent | null =
     null;
   // TODO this is a hack and we should ideally unify touch and pointer events
@@ -4003,11 +4012,27 @@ class App extends React.Component<AppProps, AppState> {
         this.onGestureEnd as any,
         false,
       ),
+      addEventListener(window, EVENT.BLUR, () => {
+        this.isWindowBlurred = true;
+        this.pointerDownBeforeBlur = this.lastPointerDownEvent;
+      }),
       addEventListener(
         window,
         EVENT.FOCUS,
         () => {
-          this.maybeCleanupAfterMissingPointerUp(null);
+          // sdamex: differs from upstream, which cleans up on every focus. When
+          // focus was in an iframe, the press on the canvas itself returns it:
+          // focus comes right after pointerdown, and the cleanup cut the live
+          // stroke to a dot. Only a press made while the window was blurred is
+          // kept, any other focus cleans up as in upstream.
+          const isPressedWhileBlurred =
+            this.isWindowBlurred &&
+            this.lastPointerDownEvent !== this.pointerDownBeforeBlur;
+          this.isWindowBlurred = false;
+          this.pointerDownBeforeBlur = null;
+          if (!isPressedWhileBlurred) {
+            this.maybeCleanupAfterMissingPointerUp(null);
+          }
           // browsers (chrome?) tend to free up memory a lot, which results
           // in canvas context being cleared. Thus re-render on focus.
           this.triggerRender(true);

@@ -75,6 +75,7 @@
 ### Hotkeys / Input
 
 - **Russian ЙЦУКЕН** -- `getLatinKey()` + Proxy in `App.tsx` (см. `packages/common/AGENTS.md`)
+- **Window focus keeps the live stroke** -- фокус окна не завершает действие, начатое, пока окно было без фокуса (`App.tsx` → `isWindowBlurred`); upstream завершает любое, и первый штрих после iframe обрывался в точку (`docs/touch-gestures.md`, 3a)
 - **Two-finger double-tap undo** -- `touch.identifier` tracking (`App.tsx`)
 - **Arrow-key move history** -- сдвиг стрелками захватывается в историю на keyup: одно нажатие или зажатая клавиша = одна запись undo; если keyup потерян (Alt+Tab при зажатой стрелке), захват делается на blur окна (#5050, `App.tsx` → `pendingArrowKeyMoveCapture`, `flushArrowKeyMoveCapture`). Удалённые обновления хоста (`reconcileElements` + `updateScene` с `NEVER`, превью штриха соавтора) посреди сдвига его не съедают: `updateScene` с `NEVER` переносит в снимок store только элементы, добавленные, удалённые или с версией выше, чем в текущей сцене; свой сдвинутый элемент, в том числе переиндексированный на месте, туда не попадает (`tests/arrowKeyMoveHistoryCollab.test.tsx`). Исключение — соавтор прислал более новую версию той же фигуры посреди сдвига: по правилу «побеждает последняя запись» она становится базой, сдвиг до её прихода в undo не попадает, и Ctrl+Z может удалить фигуру, как в апстриме
 - **Bare +/- zoom** -- «=»/«-» и NumpadAdd/NumpadSubtract без модификаторов зумят холст; в полях ввода не срабатывают, в редакторе текста зум только с Ctrl/Cmd (#2667, `actionCanvas.tsx`, `textWysiwyg.tsx`)

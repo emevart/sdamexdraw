@@ -54,8 +54,14 @@ const drawTo = (pointer: Pointer, from: number, to: number, steps = 12) => {
 describe("window focus and the live pointer session (sdamex)", () => {
   beforeEach(async () => {
     unmountComponent();
+    // jsdom answers by the last focused element, browsers by the window
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     await render(<Excalidraw handleKeyboardGlobally={true} />);
     Pointer.resetAll();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe("focus caused by the press itself does not end the session", () => {
@@ -150,7 +156,111 @@ describe("window focus and the live pointer session (sdamex)", () => {
     });
   });
 
+  describe("the editor mounted while the window had no focus", () => {
+    const expectWholeFirstStroke = () => {
+      selectTool("freedraw");
+      pen.downAt(100, 100);
+      fireEvent.focus(window);
+      drawTo(pen, 100, 300);
+      pen.upAt(300, 300);
+      expect(alive("freedraw").length).toBe(1);
+      expect(alive("freedraw")[0].width).toBeCloseTo(200, 0);
+    };
+
+    it("focus was in another program", async () => {
+      unmountComponent();
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      await render(<Excalidraw handleKeyboardGlobally={true} />);
+      expectWholeFirstStroke();
+    });
+
+    it("focus was in an iframe, where document.hasFocus() is true", async () => {
+      unmountComponent();
+      const iframe = document.createElement("iframe");
+      document.body.append(iframe);
+      iframe.focus();
+      expect(document.activeElement).toBe(iframe);
+      await render(<Excalidraw handleKeyboardGlobally={true} />);
+      expectWholeFirstStroke();
+      iframe.remove();
+    });
+  });
+
+  it.each([
+    ["hand tool", mouse, () => selectTool("hand")],
+    [
+      "finger in pen mode",
+      finger,
+      () => {
+        selectTool("freedraw");
+        API.setAppState({ penMode: true, penDetected: true });
+      },
+    ],
+  ])(
+    "focus caused by the press does not end panning: %s",
+    (_, pointer, arm) => {
+      arm();
+      const { scrollX, scrollY } = h.state;
+      pressOnBlurredWindow(pointer, 100, 100);
+      drawTo(pointer, 100, 300);
+      pointer.upAt(300, 300);
+      expect(h.state.scrollX - scrollX).toBeCloseTo(200, 0);
+      expect(h.state.scrollY - scrollY).toBeCloseTo(200, 0);
+    },
+  );
+
+  it("focus that comes before the press: the stroke is whole", () => {
+    selectTool("freedraw");
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    pen.downAt(100, 100);
+    drawTo(pen, 100, 300);
+    pen.upAt(300, 300);
+    expect(alive("freedraw").length).toBe(1);
+    expect(alive("freedraw")[0].width).toBeCloseTo(200, 0);
+  });
+
   describe("a pointer lost while the window was away is still cleaned up", () => {
+    it("focus without blur, as in upstream", () => {
+      selectTool("freedraw");
+      mouse.downAt(100, 100);
+      drawTo(mouse, 100, 200);
+      fireEvent.focus(window);
+      expect(h.state.newElement).toBe(null);
+    });
+
+    it("focus without blur after a whole blur and focus round", () => {
+      selectTool("freedraw");
+      pressOnBlurredWindow(mouse, 100, 100);
+      drawTo(mouse, 100, 200);
+      expect(h.state.newElement).not.toBe(null);
+      fireEvent.focus(window);
+      expect(h.state.newElement).toBe(null);
+    });
+
+    it("touch taken away by the system, focus without blur", () => {
+      selectTool("freedraw");
+      finger.downAt(100, 100);
+      drawTo(finger, 100, 200);
+      fireEvent.pointerCancel(GlobalTestState.interactiveCanvas, {
+        pointerType: "touch",
+        pointerId: 53,
+      });
+      expect(h.state.newElement).not.toBe(null);
+      fireEvent.focus(window);
+      expect(h.state.newElement).toBe(null);
+    });
+
+    it("the press that returns the focus is outside of the canvas", () => {
+      selectTool("freedraw");
+      mouse.downAt(100, 100);
+      drawTo(mouse, 100, 200);
+      fireEvent.blur(window);
+      fireEvent.pointerDown(document.body, { pointerId: 51 });
+      fireEvent.focus(window);
+      expect(h.state.newElement).toBe(null);
+    });
+
     it("mouse button released outside of the window", () => {
       selectTool("freedraw");
       mouse.downAt(100, 100);
@@ -176,7 +286,7 @@ describe("window focus and the live pointer session (sdamex)", () => {
       expect(alive("freedraw")[1].width).toBeCloseTo(50, 0);
     });
 
-    it("touch taken away by the system", () => {
+    it("touch taken away by the system, then blur and focus", () => {
       selectTool("freedraw");
       finger.downAt(100, 100);
       drawTo(finger, 100, 200);

@@ -507,6 +507,14 @@ export const maybeParseEmbedSrc = (str: string): string => {
   return str;
 };
 
+/** the `sandbox` attribute of an embed's frame */
+export const getEmbedSandbox = (
+  embedLink: Pick<IframeData, "sandbox"> | null,
+) =>
+  `${
+    embedLink?.sandbox?.allowSameOrigin ? "allow-same-origin" : ""
+  } allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-downloads`;
+
 export const embeddableURLValidator = (
   url: string | null | undefined,
   validateEmbeddable: ExcalidrawProps["validateEmbeddable"],

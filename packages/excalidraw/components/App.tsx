@@ -174,6 +174,7 @@ import {
   embeddableURLValidator,
   maybeParseEmbedSrc,
   getEmbedLink,
+  getEmbedSandbox,
   getInitializedImageElements,
   normalizeSVG,
   updateImageCache as _updateImageCache,
@@ -1012,6 +1013,15 @@ class App extends React.Component<AppProps, AppState> {
    * the validation came from a trusted source (the editor).
    **/
   private embedsValidationStatus: EmbedsValidationStatus = new Map();
+  /** what each status above was decided for (sdamex) */
+  private embedsValidated = new Map<
+    ExcalidrawEmbeddableElement["id"],
+    {
+      link: string | null;
+      validateEmbeddable: ExcalidrawProps["validateEmbeddable"];
+    }
+  >();
+  private embedsValidationChanged = false;
   /** embeds that have been inserted to DOM (as a perf optim, we don't want to
    * insert to DOM before user initially scrolls to them) */
   private initializedEmbeds = new Set<ExcalidrawIframeLikeElement["id"]>();
@@ -2039,30 +2049,51 @@ class App extends React.Component<AppProps, AppState> {
     ShapeCache.delete(element);
   };
 
+  /**
+   * sdamex: a status holds for the link (and the host's policy) it was decided
+   * for. The link may change from anywhere: the link popup, a collaborator,
+   * undo. Runs before the frames are rendered, so that none is ever built for
+   * a link that wasn't checked.
+   */
+  private validateEmbeddables() {
+    const { validateEmbeddable } = this.props;
+
+    for (const element of this.scene.getNonDeletedElements()) {
+      if (!isEmbeddableElement(element)) {
+        continue;
+      }
+      const validated = this.embedsValidated.get(element.id);
+      if (
+        validated &&
+        validated.link === element.link &&
+        validated.validateEmbeddable === validateEmbeddable
+      ) {
+        continue;
+      }
+      this.embedsValidated.set(element.id, {
+        link: element.link,
+        validateEmbeddable,
+      });
+
+      const status = embeddableURLValidator(element.link, validateEmbeddable);
+      if (this.embedsValidationStatus.get(element.id) !== status) {
+        this.updateEmbedValidationStatus(element, status);
+        this.embedsValidationChanged = true;
+      }
+    }
+  }
+
   private updateEmbeddables = () => {
     const iframeLikes = new Set<ExcalidrawIframeLikeElement["id"]>();
 
-    let updated = false;
-    this.scene.getNonDeletedElements().filter((element) => {
-      if (isEmbeddableElement(element)) {
-        iframeLikes.add(element.id);
-        if (!this.embedsValidationStatus.has(element.id)) {
-          updated = true;
-
-          const validated = embeddableURLValidator(
-            element.link,
-            this.props.validateEmbeddable,
-          );
-
-          this.updateEmbedValidationStatus(element, validated);
-        }
-      } else if (isIframeElement(element)) {
+    for (const element of this.scene.getNonDeletedElements()) {
+      if (isIframeLikeElement(element)) {
         iframeLikes.add(element.id);
       }
-      return false;
-    });
+    }
 
-    if (updated) {
+    if (this.embedsValidationChanged) {
+      this.embedsValidationChanged = false;
       this.scene.triggerUpdate();
     }
 
@@ -2214,6 +2245,9 @@ class App extends React.Component<AppProps, AppState> {
                   >
                     {this.props.renderEmbeddable?.(el, this.state) ?? (
                       <iframe
+                        // a new link gets a new frame: `sandbox` applies only
+                        // to what is loaded after it's set
+                        key={el.link}
                         ref={(ref) => this.cacheEmbeddableRef(el, ref)}
                         className="excalidraw__embeddable"
                         srcDoc={
@@ -2230,11 +2264,7 @@ class App extends React.Component<AppProps, AppState> {
                         title="Excalidraw Embedded Content"
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen={true}
-                        sandbox={`${
-                          src?.sandbox?.allowSameOrigin
-                            ? "allow-same-origin"
-                            : ""
-                        } allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-downloads`}
+                        sandbox={getEmbedSandbox(src)}
                       />
                     )}
                   </div>
@@ -2477,6 +2507,8 @@ class App extends React.Component<AppProps, AppState> {
   }
 
   public render() {
+    this.validateEmbeddables();
+
     const selectedElements = this.scene.getSelectedElements(this.state);
     const { renderTopRightUI, renderTopLeftUI, renderCustomStats } = this.props;
 

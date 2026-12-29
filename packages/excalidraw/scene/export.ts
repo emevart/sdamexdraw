@@ -24,7 +24,11 @@ import {
 
 import { newElementWith } from "@excalidraw/element";
 
-import { isFrameLikeElement } from "@excalidraw/element";
+import {
+  embeddableURLValidator,
+  isEmbeddableElement,
+  isFrameLikeElement,
+} from "@excalidraw/element";
 
 import {
   getElementsOverlappingFrame,
@@ -492,9 +496,13 @@ export const exportToSvg = async (
       canvasBackgroundColor: viewBackgroundColor,
       embedsValidationStatus: renderEmbeddables
         ? new Map(
+            // sdamex: the export knows no host's policy, only the default one
             elementsForRender
-              .filter((element) => isFrameLikeElement(element))
-              .map((element) => [element.id, true]),
+              .filter((element) => isEmbeddableElement(element))
+              .map((element) => [
+                element.id,
+                embeddableURLValidator(element.link, undefined),
+              ]),
           )
         : new Map(),
       reuseImages: opts?.reuseImages ?? true,

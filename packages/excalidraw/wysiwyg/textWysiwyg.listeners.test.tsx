@@ -85,4 +85,18 @@ describe("window listeners of the text editor", () => {
     await nextFrame();
     expect(listeners.types()).not.toContain("pointerdown");
   });
+
+  // upstream #12688
+  it("are gone with the board that is closed while editing", async () => {
+    Keyboard.keyPress(KEYS.ENTER);
+    await getTextEditor();
+    await nextFrame();
+    expect(listeners.types()).toEqual(
+      expect.arrayContaining(["beforeunload", "pointerdown"]),
+    );
+
+    unmountComponent();
+    expect(listeners.types()).not.toContain("pointerdown");
+    expect(listeners.types()).not.toContain("beforeunload");
+  });
 });

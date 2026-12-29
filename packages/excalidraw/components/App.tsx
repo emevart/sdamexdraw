@@ -3665,6 +3665,12 @@ class App extends React.Component<AppProps, AppState> {
 
     (window as any).launchQueue?.setConsumer(() => {});
 
+    this.unmounted = true;
+    // the open text editor's listeners on the window would outlive the app
+    // (before the scene goes: the editor takes its own callback off it)
+    this.submitTextEditor?.();
+    this.submitTextEditor = null;
+
     this.renderer.destroy();
     this.scene.destroy();
     this.scene = new Scene();
@@ -3673,7 +3679,6 @@ class App extends React.Component<AppProps, AppState> {
     this.files = {};
     this.imageCache.clear();
     this.resizeObserver?.disconnect();
-    this.unmounted = true;
     // #6907: модульное состояние касаний не переносится в следующий редактор
     lastPenActivityTime = -Infinity;
     lastTouchStartContactRadius = 0;
@@ -6660,6 +6665,9 @@ class App extends React.Component<AppProps, AppState> {
     gesture.initialScale = null;
   });
 
+  /** closes the text editor open at the moment */
+  private submitTextEditor: ReturnType<typeof textWysiwyg> | null = null;
+
   private handleTextWysiwyg(
     element: NonDeleted<ExcalidrawTextElement>,
     {
@@ -6698,7 +6706,7 @@ class App extends React.Component<AppProps, AppState> {
       ]);
     };
 
-    textWysiwyg({
+    const submitTextEditor = textWysiwyg({
       canvas: this.canvas,
       getViewportCoords: (x, y) => {
         const { x: viewportX, y: viewportY } = sceneCoordsToViewportCoords(
@@ -6720,6 +6728,9 @@ class App extends React.Component<AppProps, AppState> {
         }
       }),
       onSubmit: withBatchedUpdates(({ viaKeyboard, nextOriginalText }) => {
+        if (this.submitTextEditor === submitTextEditor) {
+          this.submitTextEditor = null;
+        }
         const isDeleted = !nextOriginalText.trim();
         updateElement(nextOriginalText, isDeleted);
 
@@ -6780,6 +6791,7 @@ class App extends React.Component<AppProps, AppState> {
       // if needed)
       autoSelect: !this.editorInterface.isTouchScreen,
     });
+    this.submitTextEditor = submitTextEditor;
     // deselect all other elements when inserting text
     this.deselectElements();
 

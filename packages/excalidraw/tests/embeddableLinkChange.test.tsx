@@ -39,7 +39,7 @@ const embed = (link: string | null) =>
       height: 200,
     }),
     link,
-  } as ExcalidrawEmbeddableElement);
+  } as unknown as ExcalidrawEmbeddableElement);
 
 /** a board with the card, which itself isn't a step of undo */
 const board = (link: string) =>

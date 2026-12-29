@@ -1018,7 +1018,7 @@ class App extends React.Component<AppProps, AppState> {
     ExcalidrawEmbeddableElement["id"],
     {
       link: string | null;
-      validateEmbeddable: ExcalidrawProps["validateEmbeddable"];
+      validateEmbeddable: AppProps["validateEmbeddable"];
     }
   >();
   private embedsValidationChanged = false;

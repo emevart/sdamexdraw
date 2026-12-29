@@ -7,6 +7,7 @@ import { CaptureUpdateAction, newElementWith } from "@excalidraw/element";
 import type {
   ExcalidrawEmbeddableElement,
   ExcalidrawElement,
+  NonDeleted,
 } from "@excalidraw/element/types";
 
 import { Excalidraw } from "../index";
@@ -48,7 +49,7 @@ const board = (link: string) =>
     captureUpdate: CaptureUpdateAction.NEVER,
   });
 
-const card = () => h.elements[0] as ExcalidrawEmbeddableElement;
+const card = () => h.elements[0] as NonDeleted<ExcalidrawEmbeddableElement>;
 
 /** as an update that came from a collaborator: a new object, a new version */
 const remoteLink = (link: string | null) =>

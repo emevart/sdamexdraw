@@ -881,6 +881,19 @@ body.excalidraw-cursor-resize * {
     }
   }
 
+  .excalidraw__embeddable-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 1rem;
+    box-sizing: border-box;
+    background: #f4f4f6;
+    color: #000;
+    text-align: center;
+  }
+
   .excalidraw__embeddable-hint {
     position: absolute;
     z-index: 1;

@@ -18,6 +18,7 @@ import {
   createPlaceholderEmbeddableLabel,
   getEmbedLink,
   getEmbedSandbox,
+  isEmbedLinkAllowed,
 } from "@excalidraw/element";
 import { LinearElementEditor } from "@excalidraw/element";
 import { getBoundTextElement, getContainerElement } from "@excalidraw/element";
@@ -260,7 +261,7 @@ const renderElementToSvg = (
       if (
         renderConfig.renderEmbeddables === false ||
         // sdamex: a live frame only for an allowed link
-        renderConfig.embedsValidationStatus.get(element.id) !== true ||
+        !isEmbedLinkAllowed(element, renderConfig.embedsValidationStatus) ||
         embedLink?.type === "document"
       ) {
         const anchorTag = svgRoot.ownerDocument.createElementNS(SVG_NS, "a");
@@ -284,6 +285,10 @@ const renderElementToSvg = (
         div.style.height = "100%";
         const iframe = div.ownerDocument.createElement("iframe");
         iframe.setAttribute("sandbox", getEmbedSandbox(embedLink));
+        iframe.setAttribute(
+          "referrerpolicy",
+          "strict-origin-when-cross-origin",
+        );
         iframe.src = embedLink?.link ?? "";
         iframe.style.width = "100%";
         iframe.style.height = "100%";

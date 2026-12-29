@@ -26,6 +26,8 @@ import type { StaticCanvasAppState } from "../types";
 
 const { h } = window;
 
+const VIDEO_LINK = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+
 // sdamex, upstream #12191: HTML of an `iframe` element comes with the scene (a
 // board file, the clipboard, a collaborator). It must never reach the DOM.
 
@@ -56,7 +58,7 @@ const embeddable = () =>
       width: 300,
       height: 200,
     }),
-    link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    link: VIDEO_LINK,
   } as any);
 
 const frames = () =>
@@ -167,7 +169,9 @@ describe("placeholder of an iframe element", () => {
         renderGrid: false,
         canvasBackgroundColor: "#ffffff",
         isExporting: false,
-        embedsValidationStatus: new Map([["video", true]]),
+        embedsValidationStatus: new Map([
+          ["video", { link: VIDEO_LINK, allowed: true }],
+        ]),
         elementsPendingErasure: new Set(),
         pendingFlowchartNodes: null,
         theme: "light",

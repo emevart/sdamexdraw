@@ -71,7 +71,6 @@ export const Hyperlink = ({
   setAppState,
   onLinkOpen,
   setToast,
-  updateEmbedValidationStatus,
 }: {
   element: NonDeletedExcalidrawElement;
   scene: Scene;
@@ -79,10 +78,6 @@ export const Hyperlink = ({
   onLinkOpen: ExcalidrawProps["onLinkOpen"];
   setToast: (
     toast: { message: string; closable?: boolean; duration?: number } | null,
-  ) => void;
-  updateEmbedValidationStatus: (
-    element: ExcalidrawEmbeddableElement,
-    status: boolean,
   ) => void;
 }) => {
   const elementsMap = scene.getNonDeletedElementsMap();
@@ -115,7 +110,6 @@ export const Hyperlink = ({
         scene.mutateElement(element, {
           link: null,
         });
-        updateEmbedValidationStatus(element, false);
         return;
       }
 
@@ -127,7 +121,6 @@ export const Hyperlink = ({
         scene.mutateElement(element, {
           link,
         });
-        updateEmbedValidationStatus(element, false);
       } else {
         const { width, height } = element;
         const embedLink = getEmbedLink(link);
@@ -161,7 +154,6 @@ export const Hyperlink = ({
             : {}),
           link,
         });
-        updateEmbedValidationStatus(element, true);
         if (embeddableLinkCache.has(element.id)) {
           embeddableLinkCache.delete(element.id);
         }
@@ -176,7 +168,6 @@ export const Hyperlink = ({
     appProps.validateEmbeddable,
     appState.activeEmbeddable,
     setAppState,
-    updateEmbedValidationStatus,
   ]);
 
   useLayoutEffect(() => {

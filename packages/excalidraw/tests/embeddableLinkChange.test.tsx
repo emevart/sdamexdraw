@@ -157,6 +157,29 @@ describe("a link of an embeddable that changes", () => {
       expect(document.querySelector("iframe")).not.toBe(frame);
     });
 
+    it("doesn't follow what's left in the link popup", () => {
+      board(ALLOWED);
+      API.setSelectedElements([card()]);
+      API.setAppState({ showHyperlinkPopup: "editor" });
+      const input = document.querySelector<HTMLInputElement>(
+        ".excalidraw-hyperlinkContainer-input",
+      )!;
+      expect(input.value).toBe(ALLOWED);
+
+      // the popup still holds the previous link
+      remoteLink(OTHER);
+      expect(card().link).toBe(OTHER);
+      expect(frames()).toEqual([]);
+
+      API.updateScene({ elements: [newElementWith(card(), { x: 150 })] });
+      expect(card().link).toBe(OTHER);
+      expect(frames()).toEqual([]);
+
+      API.setAppState({ showHyperlinkPopup: false });
+      expect(frames()).toEqual(card().link === ALLOWED ? [ALLOWED] : []);
+      expect(seen).not.toContain(OTHER);
+    });
+
     it("stays the same one when the card is moved", () => {
       board(ALLOWED);
       const frame = document.querySelector("iframe");
@@ -185,6 +208,55 @@ describe("a link of an embeddable that changes", () => {
     expect(
       renderEmbeddable.mock.calls.filter(([{ link }]) => link === OTHER),
     ).toEqual([]);
+  });
+
+  it("the host's empty answer is a placeholder, not the editor's frame", async () => {
+    await render(
+      <Excalidraw validateEmbeddable={policy} renderEmbeddable={() => null} />,
+    );
+    board(ALLOWED);
+    expect(document.querySelector("iframe")).toBe(null);
+    expect(
+      document.querySelector(".excalidraw__embeddable-placeholder"),
+    ).not.toBe(null);
+  });
+
+  it("the editor's own frame gets only what it needs", async () => {
+    await render(<Excalidraw validateEmbeddable={true} />);
+
+    board("https://www.youtube.com/watch?v=aqz-KE-bpKQ");
+    let frame = document.querySelector("iframe")!;
+    expect(frame.getAttribute("sandbox")!.split(" ").sort()).toEqual([
+      "allow-popups",
+      "allow-popups-to-escape-sandbox",
+      "allow-presentation",
+      "allow-same-origin",
+      "allow-scripts",
+    ]);
+    expect(frame.getAttribute("referrerpolicy")).toBe(
+      "strict-origin-when-cross-origin",
+    );
+
+    remoteLink(OTHER);
+    frame = document.querySelector("iframe")!;
+    expect(frame.getAttribute("sandbox")!.split(" ").sort()).toEqual([
+      "allow-forms",
+      "allow-scripts",
+    ]);
+  });
+
+  it("the policy isn't asked again until the link changes", async () => {
+    const asked = vi.fn(policy);
+    await render(<Excalidraw validateEmbeddable={asked} />);
+    board(ALLOWED);
+    expect(asked).toHaveBeenCalledTimes(1);
+
+    API.setAppState({ scrollX: 40, scrollY: 40 });
+    API.updateScene({ elements: [newElementWith(card(), { x: 150 })] });
+    expect(asked).toHaveBeenCalledTimes(1);
+
+    remoteLink(OTHER);
+    expect(asked).toHaveBeenCalledTimes(2);
   });
 
   it("a stricter policy of the host applies to the cards on the board", async () => {

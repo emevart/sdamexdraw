@@ -58,6 +58,7 @@ import {
   isIframeLikeElement,
   isLinearElement,
 } from "./typeChecks";
+import { isEmbedLinkAllowed } from "./embeddable";
 import { getCornerRadius, isPathALoop } from "./utils";
 import { headingForPointIsHorizontal } from "./heading";
 
@@ -303,7 +304,7 @@ const modifyIframeLikeForRoughOptions = (
     isIframeLikeElement(element) &&
     (isExporting ||
       (isEmbeddableElement(element) &&
-        embedsValidationStatus?.get(element.id) !== true)) &&
+        !isEmbedLinkAllowed(element, embedsValidationStatus))) &&
     isTransparent(element.backgroundColor) &&
     isTransparent(element.strokeColor)
   ) {

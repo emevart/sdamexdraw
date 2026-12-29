@@ -1013,14 +1013,11 @@ class App extends React.Component<AppProps, AppState> {
    * the validation came from a trusted source (the editor).
    **/
   private embedsValidationStatus: EmbedsValidationStatus = new Map();
-  /** what each status above was decided for (sdamex) */
-  private embedsValidated = new Map<
-    ExcalidrawEmbeddableElement["id"],
-    {
-      link: string | null;
-      validateEmbeddable: AppProps["validateEmbeddable"];
-    }
-  >();
+  /** the scene and the policy the statuses were last checked against */
+  private embedsValidatedFor: {
+    sceneNonce: number | undefined;
+    validateEmbeddable: AppProps["validateEmbeddable"];
+  } | null = null;
   private embedsValidationChanged = false;
   /** embeds that have been inserted to DOM (as a perf optim, we don't want to
    * insert to DOM before user initially scrolls to them) */
@@ -2041,60 +2038,58 @@ class App extends React.Component<AppProps, AppState> {
     );
   }
 
-  private updateEmbedValidationStatus = (
-    element: ExcalidrawEmbeddableElement,
-    status: boolean,
-  ) => {
-    this.embedsValidationStatus.set(element.id, status);
-    ShapeCache.delete(element);
-  };
-
   /**
-   * sdamex: a status holds for the link (and the host's policy) it was decided
-   * for. The link may change from anywhere: the link popup, a collaborator,
-   * undo. Runs before the frames are rendered, so that none is ever built for
-   * a link that wasn't checked.
+   * sdamex: whether the element's current link may be shown. A status is good
+   * only for the link it holds, whoever changed the link since. The only place
+   * that writes the statuses.
    */
-  private validateEmbeddables() {
-    const { validateEmbeddable } = this.props;
-
-    for (const element of this.scene.getNonDeletedElements()) {
-      if (!isEmbeddableElement(element)) {
-        continue;
-      }
-      const validated = this.embedsValidated.get(element.id);
-      if (
-        validated &&
-        validated.link === element.link &&
-        validated.validateEmbeddable === validateEmbeddable
-      ) {
-        continue;
-      }
-      this.embedsValidated.set(element.id, {
-        link: element.link,
-        validateEmbeddable,
-      });
-
-      const status = embeddableURLValidator(element.link, validateEmbeddable);
-      if (this.embedsValidationStatus.get(element.id) !== status) {
-        this.updateEmbedValidationStatus(element, status);
-        this.embedsValidationChanged = true;
-      }
+  private isEmbedAllowed(element: NonDeleted<ExcalidrawEmbeddableElement>) {
+    const status = this.embedsValidationStatus.get(element.id);
+    if (status?.link === element.link) {
+      return status.allowed;
     }
+    return this.validateEmbed(element);
   }
 
-  private updateEmbeddables = () => {
-    const iframeLikes = new Set<ExcalidrawIframeLikeElement["id"]>();
+  private validateEmbed(element: NonDeleted<ExcalidrawEmbeddableElement>) {
+    const { link } = element;
+    const allowed = embeddableURLValidator(link, this.props.validateEmbeddable);
+    const prevAllowed = this.embedsValidationStatus.get(element.id)?.allowed;
 
-    for (const element of this.scene.getNonDeletedElements()) {
-      if (isIframeLikeElement(element)) {
-        iframeLikes.add(element.id);
-      }
+    this.embedsValidationStatus.set(element.id, { link, allowed });
+    if (prevAllowed !== allowed) {
+      ShapeCache.delete(element);
+      this.embedsValidationChanged = true;
     }
+    return allowed;
+  }
 
-    if (this.embedsValidationChanged) {
-      this.embedsValidationChanged = false;
-      this.scene.triggerUpdate();
+  /**
+   * sdamex: runs before the canvases and the frames are rendered, so that
+   * none is ever built for a link that wasn't checked. Goes over the scene
+   * only when it, or the host's policy, has changed.
+   */
+  private updateEmbeddables() {
+    const { validateEmbeddable } = this.props;
+    const sceneNonce = this.scene.getSceneNonce();
+    const last = this.embedsValidatedFor;
+    const isSamePolicy = last?.validateEmbeddable === validateEmbeddable;
+
+    if (last && isSamePolicy && last.sceneNonce === sceneNonce) {
+      return;
+    }
+    this.embedsValidatedFor = { sceneNonce, validateEmbeddable };
+
+    const iframeLikes = new Set<ExcalidrawIframeLikeElement["id"]>();
+    for (const element of this.scene.getNonDeletedElements()) {
+      if (isEmbeddableElement(element)) {
+        iframeLikes.add(element.id);
+        if (isSamePolicy) {
+          this.isEmbedAllowed(element);
+        } else {
+          this.validateEmbed(element);
+        }
+      }
     }
 
     // GC
@@ -2103,7 +2098,35 @@ class App extends React.Component<AppProps, AppState> {
         this.iFrameRefs.delete(id);
       }
     });
-  };
+  }
+
+  /** the editor's own frame, for a host that doesn't render embeds itself */
+  private renderEmbeddableFrame(
+    element: NonDeleted<ExcalidrawEmbeddableElement>,
+    src: ReturnType<typeof getEmbedLink>,
+  ) {
+    return (
+      <iframe
+        // a new link gets a new frame: `sandbox` applies only to what is
+        // loaded after it's set
+        key={element.link}
+        ref={(ref) => this.cacheEmbeddableRef(element, ref)}
+        className="excalidraw__embeddable"
+        // https://stackoverflow.com/q/18470015
+        scrolling="no"
+        // no path of the page; players do require the origin
+        referrerPolicy="strict-origin-when-cross-origin"
+        title="Excalidraw Embedded Content"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen={true}
+        sandbox={getEmbedSandbox(src)}
+        srcDoc={
+          src?.type === "document" ? src.srcdoc(this.state.theme) : undefined
+        }
+        src={src?.type !== "document" ? src?.link ?? "" : undefined}
+      />
+    );
+  }
 
   private renderEmbeddables() {
     const scale = this.state.zoom.value;
@@ -2118,8 +2141,7 @@ class App extends React.Component<AppProps, AppState> {
       .getNonDeletedElements()
       .filter(
         (el): el is Ordered<NonDeleted<ExcalidrawEmbeddableElement>> =>
-          isEmbeddableElement(el) &&
-          this.embedsValidationStatus.get(el.id) === true,
+          isEmbeddableElement(el) && this.isEmbedAllowed(el),
       );
 
     return (
@@ -2243,30 +2265,15 @@ class App extends React.Component<AppProps, AppState> {
                       transform: `scale(${1 / embeddableViewportScale})`,
                     }}
                   >
-                    {this.props.renderEmbeddable?.(el, this.state) ?? (
-                      <iframe
-                        // a new link gets a new frame: `sandbox` applies only
-                        // to what is loaded after it's set
-                        key={el.link}
-                        ref={(ref) => this.cacheEmbeddableRef(el, ref)}
-                        className="excalidraw__embeddable"
-                        srcDoc={
-                          src?.type === "document"
-                            ? src.srcdoc(this.state.theme)
-                            : undefined
-                        }
-                        src={
-                          src?.type !== "document" ? src?.link ?? "" : undefined
-                        }
-                        // https://stackoverflow.com/q/18470015
-                        scrolling="no"
-                        referrerPolicy="no-referrer-when-downgrade"
-                        title="Excalidraw Embedded Content"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen={true}
-                        sandbox={getEmbedSandbox(src)}
-                      />
-                    )}
+                    {this.props.renderEmbeddable
+                      ? // sdamex: a host that renders embeds itself never gets
+                        // the editor's frame instead of what it didn't render
+                        this.props.renderEmbeddable(el, this.state) ?? (
+                          <div className="excalidraw__embeddable-placeholder">
+                            {t("element.iframePlaceholder")}
+                          </div>
+                        )
+                      : this.renderEmbeddableFrame(el, src)}
                   </div>
                 </div>
               </div>
@@ -2507,7 +2514,7 @@ class App extends React.Component<AppProps, AppState> {
   }
 
   public render() {
-    this.validateEmbeddables();
+    this.updateEmbeddables();
 
     const selectedElements = this.scene.getSelectedElements(this.state);
     const { renderTopRightUI, renderTopLeftUI, renderCustomStats } = this.props;
@@ -2669,9 +2676,6 @@ class App extends React.Component<AppProps, AppState> {
                                 setAppState={this.setAppState}
                                 onLinkOpen={this.props.onLinkOpen}
                                 setToast={this.setToast}
-                                updateEmbedValidationStatus={
-                                  this.updateEmbedValidationStatus
-                                }
                               />
                             )}
                           {this.props.aiEnabled !== false &&
@@ -3935,7 +3939,10 @@ class App extends React.Component<AppProps, AppState> {
 
     this.appStateObserver.flush(prevState);
 
-    this.updateEmbeddables();
+    if (this.embedsValidationChanged) {
+      this.embedsValidationChanged = false;
+      this.scene.triggerUpdate();
+    }
     const elements = this.scene.getElementsIncludingDeleted();
     const elementsMap = this.scene.getElementsMapIncludingDeleted();
 

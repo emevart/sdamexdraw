@@ -501,7 +501,10 @@ export const exportToSvg = async (
               .filter((element) => isEmbeddableElement(element))
               .map((element) => [
                 element.id,
-                embeddableURLValidator(element.link, undefined),
+                {
+                  link: element.link,
+                  allowed: embeddableURLValidator(element.link, undefined),
+                },
               ]),
           )
         : new Map(),

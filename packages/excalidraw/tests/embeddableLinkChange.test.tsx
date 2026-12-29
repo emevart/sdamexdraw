@@ -270,6 +270,48 @@ describe("a link of an embeddable that changes", () => {
     act(() => rerender(<Excalidraw validateEmbeddable={() => false} />));
     expect(frames()).toEqual([]);
   });
+
+  it("a stricter policy applies to a card deleted before it and brought back by undo", async () => {
+    const { rerender } = await render(
+      <Excalidraw handleKeyboardGlobally={true} validateEmbeddable={policy} />,
+    );
+    board(ALLOWED);
+    API.updateScene({
+      elements: [newElementWith(card(), { isDeleted: true })],
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+    expect(frames()).toEqual([]);
+
+    act(() =>
+      rerender(
+        <Excalidraw
+          handleKeyboardGlobally={true}
+          validateEmbeddable={() => false}
+        />,
+      ),
+    );
+    seen.length = 0;
+    Keyboard.undo();
+    expect(card()).toMatchObject({ isDeleted: false, link: ALLOWED });
+    expect(frames()).toEqual([]);
+    expect(seen).toEqual([]);
+  });
+
+  it("another policy with the same answer keeps the frame", async () => {
+    const { rerender } = await render(
+      <Excalidraw validateEmbeddable={policy} />,
+    );
+    board(ALLOWED);
+    const frame = document.querySelector("iframe");
+    expect(frame).not.toBe(null);
+    seen.length = 0;
+
+    const asked = vi.fn(policy);
+    act(() => rerender(<Excalidraw validateEmbeddable={asked} />));
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("iframe")).toBe(frame);
+    expect(seen).toEqual([]);
+  });
 });
 
 describe("live frames in an SVG export", () => {

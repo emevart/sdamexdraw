@@ -2092,6 +2092,16 @@ class App extends React.Component<AppProps, AppState> {
       }
     }
 
+    // nothing decided under the previous policy stays, deleted elements (which
+    // undo may bring back) included
+    if (!isSamePolicy) {
+      this.embedsValidationStatus.forEach((_, id) => {
+        if (!iframeLikes.has(id)) {
+          this.embedsValidationStatus.delete(id);
+        }
+      });
+    }
+
     // GC
     this.iFrameRefs.forEach((ref, id) => {
       if (!iframeLikes.has(id)) {

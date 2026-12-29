@@ -277,7 +277,11 @@ describe("a link of an embeddable that changes", () => {
     );
     board(ALLOWED);
     API.updateScene({
-      elements: [newElementWith(card(), { isDeleted: true })],
+      elements: [
+        newElementWith(card() as ExcalidrawEmbeddableElement, {
+          isDeleted: true,
+        }),
+      ],
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
     expect(frames()).toEqual([]);

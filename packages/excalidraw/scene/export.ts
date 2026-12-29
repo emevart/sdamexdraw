@@ -24,7 +24,11 @@ import {
 
 import { newElementWith } from "@excalidraw/element";
 
-import { isFrameLikeElement } from "@excalidraw/element";
+import {
+  embeddableURLValidator,
+  isEmbeddableElement,
+  isFrameLikeElement,
+} from "@excalidraw/element";
 
 import {
   getElementsOverlappingFrame,
@@ -492,9 +496,16 @@ export const exportToSvg = async (
       canvasBackgroundColor: viewBackgroundColor,
       embedsValidationStatus: renderEmbeddables
         ? new Map(
+            // sdamex: the export knows no host's policy, only the default one
             elementsForRender
-              .filter((element) => isFrameLikeElement(element))
-              .map((element) => [element.id, true]),
+              .filter((element) => isEmbeddableElement(element))
+              .map((element) => [
+                element.id,
+                {
+                  link: element.link,
+                  allowed: embeddableURLValidator(element.link, undefined),
+                },
+              ]),
           )
         : new Map(),
       reuseImages: opts?.reuseImages ?? true,
@@ -528,12 +539,34 @@ export const encodeSvgBase64Payload = ({
   metadataElement.appendChild(createHTMLComment("payload-end"));
 };
 
+const SVG_PAYLOAD_START = "<!-- payload-start -->";
+const SVG_PAYLOAD_END = "<!-- payload-end -->";
+
+/**
+ * Extracts the base64 payload between the start & end comments.
+ *
+ * Deliberately not a regex such as
+ * `/<!-- payload-start -->\s*(.+?)\s*<!-- payload-end -->/`, which is
+ * quadratic on long whitespace runs in (untrusted) SVG input.
+ */
+const getSvgBase64Payload = (svg: string): string | null => {
+  const startIndex = svg.indexOf(SVG_PAYLOAD_START);
+  if (startIndex === -1) {
+    return null;
+  }
+  const payloadStartIndex = startIndex + SVG_PAYLOAD_START.length;
+  const endIndex = svg.indexOf(SVG_PAYLOAD_END, payloadStartIndex);
+  if (endIndex === -1) {
+    return null;
+  }
+  // `trim` strips the same characters as `\s`
+  return svg.slice(payloadStartIndex, endIndex).trim() || null;
+};
+
 export const decodeSvgBase64Payload = ({ svg }: { svg: string }) => {
   if (svg.includes(`payload-type:${MIME_TYPES.excalidraw}`)) {
-    const match = svg.match(
-      /<!-- payload-start -->\s*(.+?)\s*<!-- payload-end -->/,
-    );
-    if (!match) {
+    const payload = getSvgBase64Payload(svg);
+    if (!payload) {
       throw new Error("INVALID");
     }
     const versionMatch = svg.match(/<!-- payload-version:(\d+) -->/);
@@ -541,7 +574,7 @@ export const decodeSvgBase64Payload = ({ svg }: { svg: string }) => {
     const isByteString = version !== "1";
 
     try {
-      const json = base64ToString(match[1], isByteString);
+      const json = base64ToString(payload, isByteString);
       const encodedData = JSON.parse(json);
       if (!("encoded" in encodedData)) {
         // legacy, un-encoded scene JSON

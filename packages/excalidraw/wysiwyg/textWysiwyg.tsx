@@ -882,6 +882,11 @@ export const textWysiwyg = ({
     // it'd get stuck in an infinite loop of blur→onSubmit after we re-focus the
     // wysiwyg on update
     cleanup();
+    // torn down with the app (see App.componentWillUnmount): its scene is gone,
+    // and what was typed is in the last change it reported
+    if (app.unmounted) {
+      return;
+    }
     const updateElement = app.scene.getElement(
       element.id,
     ) as ExcalidrawTextElement;
@@ -940,7 +945,9 @@ export const textWysiwyg = ({
 
     window.removeEventListener("resize", updateWysiwygStyle);
     window.removeEventListener("wheel", stopEvent, true);
-    window.removeEventListener("pointerdown", onPointerDown);
+    window.removeEventListener("pointerdown", onPointerDown, {
+      capture: true,
+    });
     window.removeEventListener("pointerup", bindBlurEvent);
     window.removeEventListener("blur", handleSubmit);
     window.removeEventListener("beforeunload", handleSubmit);
@@ -1126,7 +1133,9 @@ export const textWysiwyg = ({
   // rAF (+ capture to by doubly sure) so we don't catch te pointerdown that
   // triggered the wysiwyg
   requestAnimationFrame(() => {
-    window.addEventListener("pointerdown", onPointerDown, { capture: true });
+    if (!isDestroyed) {
+      window.addEventListener("pointerdown", onPointerDown, { capture: true });
+    }
   });
   window.addEventListener("beforeunload", handleSubmit);
   if (!isHostEditor) {

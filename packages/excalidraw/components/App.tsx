@@ -18,7 +18,6 @@ import {
 } from "@excalidraw/math";
 
 import {
-  COLOR_PALETTE,
   CODES,
   shouldResizeFromCenter,
   shouldMaintainAspectRatio,
@@ -172,10 +171,10 @@ import {
   isInvisiblySmallElement,
   getCornerRadius,
   isPathALoop,
-  createSrcDoc,
   embeddableURLValidator,
   maybeParseEmbedSrc,
   getEmbedLink,
+  getEmbedSandbox,
   getInitializedImageElements,
   normalizeSVG,
   updateImageCache as _updateImageCache,
@@ -296,7 +295,6 @@ import type {
   ExcalidrawFrameLikeElement,
   ExcalidrawMagicFrameElement,
   ExcalidrawIframeLikeElement,
-  IframeData,
   ExcalidrawIframeElement,
   ExcalidrawEmbeddableElement,
   Ordered,
@@ -388,7 +386,6 @@ import {
   isHandToolActive,
 } from "../appState";
 import {
-  copyTextToSystemClipboard,
   parseClipboard,
   parseDataTransferEvent,
   type ParsedDataTransferFile,
@@ -498,7 +495,7 @@ import { StaticCanvas, InteractiveCanvas } from "./canvases";
 import NewElementCanvas from "./canvases/NewElementCanvas";
 import { isPointHittingLink } from "./hyperlink/helpers";
 import { CursorHint, CursorHints } from "./CursorHint";
-import { MagicIcon, copyIcon, fullscreenIcon } from "./icons";
+import { MagicIcon } from "./icons";
 import { AppStateObserver, type OnStateChange } from "./AppStateObserver";
 
 import { findShapeByEvent } from "./shapes";
@@ -1016,6 +1013,12 @@ class App extends React.Component<AppProps, AppState> {
    * the validation came from a trusted source (the editor).
    **/
   private embedsValidationStatus: EmbedsValidationStatus = new Map();
+  /** the scene and the policy the statuses were last checked against */
+  private embedsValidatedFor: {
+    sceneNonce: number | undefined;
+    validateEmbeddable: AppProps["validateEmbeddable"];
+  } | null = null;
+  private embedsValidationChanged = false;
   /** embeds that have been inserted to DOM (as a perf optim, we don't want to
    * insert to DOM before user initially scrolls to them) */
   private initializedEmbeds = new Set<ExcalidrawIframeLikeElement["id"]>();
@@ -2035,39 +2038,68 @@ class App extends React.Component<AppProps, AppState> {
     );
   }
 
-  private updateEmbedValidationStatus = (
-    element: ExcalidrawEmbeddableElement,
-    status: boolean,
-  ) => {
-    this.embedsValidationStatus.set(element.id, status);
-    ShapeCache.delete(element);
-  };
+  /**
+   * sdamex: whether the element's current link may be shown. A status is good
+   * only for the link it holds, whoever changed the link since. The only place
+   * that writes the statuses.
+   */
+  private isEmbedAllowed(element: NonDeleted<ExcalidrawEmbeddableElement>) {
+    const status = this.embedsValidationStatus.get(element.id);
+    if (status?.link === element.link) {
+      return status.allowed;
+    }
+    return this.validateEmbed(element);
+  }
 
-  private updateEmbeddables = () => {
+  private validateEmbed(element: NonDeleted<ExcalidrawEmbeddableElement>) {
+    const { link } = element;
+    const allowed = embeddableURLValidator(link, this.props.validateEmbeddable);
+    const prevAllowed = this.embedsValidationStatus.get(element.id)?.allowed;
+
+    this.embedsValidationStatus.set(element.id, { link, allowed });
+    if (prevAllowed !== allowed) {
+      ShapeCache.delete(element);
+      this.embedsValidationChanged = true;
+    }
+    return allowed;
+  }
+
+  /**
+   * sdamex: runs before the canvases and the frames are rendered, so that
+   * none is ever built for a link that wasn't checked. Goes over the scene
+   * only when it, or the host's policy, has changed.
+   */
+  private updateEmbeddables() {
+    const { validateEmbeddable } = this.props;
+    const sceneNonce = this.scene.getSceneNonce();
+    const last = this.embedsValidatedFor;
+    const isSamePolicy = last?.validateEmbeddable === validateEmbeddable;
+
+    if (last && isSamePolicy && last.sceneNonce === sceneNonce) {
+      return;
+    }
+    this.embedsValidatedFor = { sceneNonce, validateEmbeddable };
+
     const iframeLikes = new Set<ExcalidrawIframeLikeElement["id"]>();
-
-    let updated = false;
-    this.scene.getNonDeletedElements().filter((element) => {
+    for (const element of this.scene.getNonDeletedElements()) {
       if (isEmbeddableElement(element)) {
         iframeLikes.add(element.id);
-        if (!this.embedsValidationStatus.has(element.id)) {
-          updated = true;
-
-          const validated = embeddableURLValidator(
-            element.link,
-            this.props.validateEmbeddable,
-          );
-
-          this.updateEmbedValidationStatus(element, validated);
+        if (isSamePolicy) {
+          this.isEmbedAllowed(element);
+        } else {
+          this.validateEmbed(element);
         }
-      } else if (isIframeElement(element)) {
-        iframeLikes.add(element.id);
       }
-      return false;
-    });
+    }
 
-    if (updated) {
-      this.scene.triggerUpdate();
+    // nothing decided under the previous policy stays, deleted elements (which
+    // undo may bring back) included
+    if (!isSamePolicy) {
+      this.embedsValidationStatus.forEach((_, id) => {
+        if (!iframeLikes.has(id)) {
+          this.embedsValidationStatus.delete(id);
+        }
+      });
     }
 
     // GC
@@ -2076,20 +2108,50 @@ class App extends React.Component<AppProps, AppState> {
         this.iFrameRefs.delete(id);
       }
     });
-  };
+  }
+
+  /** the editor's own frame, for a host that doesn't render embeds itself */
+  private renderEmbeddableFrame(
+    element: NonDeleted<ExcalidrawEmbeddableElement>,
+    src: ReturnType<typeof getEmbedLink>,
+  ) {
+    return (
+      <iframe
+        // a new link gets a new frame: `sandbox` applies only to what is
+        // loaded after it's set
+        key={element.link}
+        ref={(ref) => this.cacheEmbeddableRef(element, ref)}
+        className="excalidraw__embeddable"
+        // https://stackoverflow.com/q/18470015
+        scrolling="no"
+        // no path of the page; players do require the origin
+        referrerPolicy="strict-origin-when-cross-origin"
+        title="Excalidraw Embedded Content"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen={true}
+        sandbox={getEmbedSandbox(src)}
+        srcDoc={
+          src?.type === "document" ? src.srcdoc(this.state.theme) : undefined
+        }
+        src={src?.type !== "document" ? src?.link ?? "" : undefined}
+      />
+    );
+  }
 
   private renderEmbeddables() {
     const scale = this.state.zoom.value;
     const normalizedWidth = this.state.width;
     const normalizedHeight = this.state.height;
 
+    // sdamex: `iframe` elements carry arbitrary HTML of whoever made the scene
+    // (`customData.generationData.html`), so it never gets into the DOM: the
+    // static canvas draws a placeholder instead. The element itself stays in
+    // the scene untouched. See also upstream #12191.
     const embeddableElements = this.scene
       .getNonDeletedElements()
       .filter(
-        (el): el is Ordered<NonDeleted<ExcalidrawIframeLikeElement>> =>
-          (isEmbeddableElement(el) &&
-            this.embedsValidationStatus.get(el.id) === true) ||
-          isIframeElement(el),
+        (el): el is Ordered<NonDeleted<ExcalidrawEmbeddableElement>> =>
+          isEmbeddableElement(el) && this.isEmbedAllowed(el),
       );
 
     return (
@@ -2118,146 +2180,7 @@ class App extends React.Component<AppProps, AppState> {
             return null;
           }
 
-          let src: IframeData | null;
-
-          if (isIframeElement(el)) {
-            src = null;
-
-            const data: MagicGenerationData = (el.customData?.generationData ??
-              this.magicGenerations.get(el.id)) || {
-              status: "error",
-              message: "No generation data",
-              code: "ERR_NO_GENERATION_DATA",
-            };
-
-            if (data.status === "done") {
-              const html = data.html;
-              src = {
-                intrinsicSize: { w: el.width, h: el.height },
-                type: "document",
-                srcdoc: () => {
-                  return html;
-                },
-              } as const;
-            } else if (data.status === "pending") {
-              src = {
-                intrinsicSize: { w: el.width, h: el.height },
-                type: "document",
-                srcdoc: () => {
-                  return createSrcDoc(`
-                    <style>
-                      html, body {
-                        width: 100%;
-                        height: 100%;
-                        color: ${
-                          this.state.theme === THEME.DARK ? "white" : "black"
-                        };
-                      }
-                      body {
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        flex-direction: column;
-                        gap: 1rem;
-                      }
-
-                      .Spinner {
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        margin-left: auto;
-                        margin-right: auto;
-                      }
-
-                      .Spinner svg {
-                        animation: rotate 1.6s linear infinite;
-                        transform-origin: center center;
-                        width: 40px;
-                        height: 40px;
-                      }
-
-                      .Spinner circle {
-                        stroke: currentColor;
-                        animation: dash 1.6s linear 0s infinite;
-                        stroke-linecap: round;
-                      }
-
-                      @keyframes rotate {
-                        100% {
-                          transform: rotate(360deg);
-                        }
-                      }
-
-                      @keyframes dash {
-                        0% {
-                          stroke-dasharray: 1, 300;
-                          stroke-dashoffset: 0;
-                        }
-                        50% {
-                          stroke-dasharray: 150, 300;
-                          stroke-dashoffset: -200;
-                        }
-                        100% {
-                          stroke-dasharray: 1, 300;
-                          stroke-dashoffset: -280;
-                        }
-                      }
-                    </style>
-                    <div class="Spinner">
-                      <svg
-                        viewBox="0 0 100 100"
-                      >
-                        <circle
-                          cx="50"
-                          cy="50"
-                          r="46"
-                          stroke-width="8"
-                          fill="none"
-                          stroke-miter-limit="10"
-                        />
-                      </svg>
-                    </div>
-                    <div>Generating...</div>
-                  `);
-                },
-              } as const;
-            } else {
-              let message: string;
-              if (data.code === "ERR_GENERATION_INTERRUPTED") {
-                message = "Generation was interrupted...";
-              } else {
-                message = data.message || "Generation failed";
-              }
-              src = {
-                intrinsicSize: { w: el.width, h: el.height },
-                type: "document",
-                srcdoc: () => {
-                  return createSrcDoc(`
-                    <style>
-                    html, body {
-                      height: 100%;
-                    }
-                      body {
-                        display: flex;
-                        flex-direction: column;
-                        align-items: center;
-                        justify-content: center;
-                        color: ${COLOR_PALETTE.red[3]};
-                      }
-                      h1, h3 {
-                        margin-top: 0;
-                        margin-bottom: 0.5rem;
-                      }
-                    </style>
-                    <h1>Error!</h1>
-                    <h3>${message}</h3>
-                  `);
-                },
-              } as const;
-            }
-          } else {
-            src = getEmbedLink(toValidURL(el.link || ""));
-          }
+          const src = getEmbedLink(toValidURL(el.link || ""));
 
           const isActive =
             this.state.activeEmbeddable?.element === el &&
@@ -2352,33 +2275,15 @@ class App extends React.Component<AppProps, AppState> {
                       transform: `scale(${1 / embeddableViewportScale})`,
                     }}
                   >
-                    {(isEmbeddableElement(el)
-                      ? this.props.renderEmbeddable?.(el, this.state)
-                      : null) ?? (
-                      <iframe
-                        ref={(ref) => this.cacheEmbeddableRef(el, ref)}
-                        className="excalidraw__embeddable"
-                        srcDoc={
-                          src?.type === "document"
-                            ? src.srcdoc(this.state.theme)
-                            : undefined
-                        }
-                        src={
-                          src?.type !== "document" ? src?.link ?? "" : undefined
-                        }
-                        // https://stackoverflow.com/q/18470015
-                        scrolling="no"
-                        referrerPolicy="no-referrer-when-downgrade"
-                        title="Excalidraw Embedded Content"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen={true}
-                        sandbox={`${
-                          src?.sandbox?.allowSameOrigin
-                            ? "allow-same-origin"
-                            : ""
-                        } allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-downloads`}
-                      />
-                    )}
+                    {this.props.renderEmbeddable
+                      ? // sdamex: a host that renders embeds itself never gets
+                        // the editor's frame instead of what it didn't render
+                        this.props.renderEmbeddable(el, this.state) ?? (
+                          <div className="excalidraw__embeddable-placeholder">
+                            {t("element.iframePlaceholder")}
+                          </div>
+                        )
+                      : this.renderEmbeddableFrame(el, src)}
                   </div>
                 </div>
               </div>
@@ -2619,6 +2524,8 @@ class App extends React.Component<AppProps, AppState> {
   }
 
   public render() {
+    this.updateEmbeddables();
+
     const selectedElements = this.scene.getSelectedElements(this.state);
     const { renderTopRightUI, renderTopLeftUI, renderCustomStats } = this.props;
 
@@ -2779,9 +2686,6 @@ class App extends React.Component<AppProps, AppState> {
                                 setAppState={this.setAppState}
                                 onLinkOpen={this.props.onLinkOpen}
                                 setToast={this.setToast}
-                                updateEmbedValidationStatus={
-                                  this.updateEmbedValidationStatus
-                                }
                               />
                             )}
                           {this.props.aiEnabled !== false &&
@@ -2801,57 +2705,6 @@ class App extends React.Component<AppProps, AppState> {
                                       "button",
                                     )
                                   }
-                                />
-                              </ElementCanvasButtons>
-                            )}
-                          {selectedElements.length === 1 &&
-                            isIframeElement(firstSelectedElement) &&
-                            firstSelectedElement.customData?.generationData
-                              ?.status === "done" && (
-                              <ElementCanvasButtons
-                                element={firstSelectedElement}
-                                elementsMap={renderableElementsMap}
-                              >
-                                <ElementCanvasButton
-                                  title={t("labels.copySource")}
-                                  icon={copyIcon}
-                                  checked={false}
-                                  onChange={() =>
-                                    this.onIframeSrcCopy(firstSelectedElement)
-                                  }
-                                />
-                                <ElementCanvasButton
-                                  title="Enter fullscreen"
-                                  icon={fullscreenIcon}
-                                  checked={false}
-                                  onChange={() => {
-                                    const iframe =
-                                      this.getHTMLIFrameElement(
-                                        firstSelectedElement,
-                                      );
-                                    if (iframe) {
-                                      try {
-                                        iframe.requestFullscreen();
-                                        this.setState({
-                                          activeEmbeddable: {
-                                            element: firstSelectedElement,
-                                            state: "active",
-                                          },
-                                          selectedElementIds: {
-                                            [firstSelectedElement.id]: true,
-                                          },
-                                          newElement: null,
-                                          selectionElement: null,
-                                        });
-                                      } catch (err: any) {
-                                        console.warn(err);
-                                        this.setState({
-                                          errorMessage:
-                                            "Couldn't enter fullscreen",
-                                        });
-                                      }
-                                    }
-                                  }}
                                 />
                               </ElementCanvasButtons>
                             )}
@@ -3109,11 +2962,6 @@ class App extends React.Component<AppProps, AppState> {
     }
   };
 
-  private magicGenerations = new Map<
-    ExcalidrawIframeElement["id"],
-    MagicGenerationData
-  >();
-
   private updateMagicGeneration = ({
     frameElement,
     data,
@@ -3142,7 +2990,6 @@ class App extends React.Component<AppProps, AppState> {
         { informMutation: false, isDragging: false },
       );
     }
-    this.magicGenerations.set(frameElement.id, data);
     this.triggerRender();
   };
 
@@ -3247,17 +3094,6 @@ class App extends React.Component<AppProps, AppState> {
           code: "ERR_OAI",
           message: error.message || "Unknown error during generation",
         },
-      });
-    }
-  }
-
-  private onIframeSrcCopy(element: ExcalidrawIframeElement) {
-    if (element.customData?.generationData?.status === "done") {
-      copyTextToSystemClipboard(element.customData.generationData.html);
-      this.setToast({
-        message: "copied to clipboard",
-        closable: false,
-        duration: 1500,
       });
     }
   }
@@ -3875,6 +3711,12 @@ class App extends React.Component<AppProps, AppState> {
 
     (window as any).launchQueue?.setConsumer(() => {});
 
+    this.unmounted = true;
+    // the open text editor's listeners on the window would outlive the app
+    // (before the scene goes: the editor takes its own callback off it)
+    this.submitTextEditor?.();
+    this.submitTextEditor = null;
+
     this.renderer.destroy();
     this.scene.destroy();
     this.scene = new Scene();
@@ -3883,7 +3725,6 @@ class App extends React.Component<AppProps, AppState> {
     this.files = {};
     this.imageCache.clear();
     this.resizeObserver?.disconnect();
-    this.unmounted = true;
     // #6907: модульное состояние касаний не переносится в следующий редактор
     lastPenActivityTime = -Infinity;
     lastTouchStartContactRadius = 0;
@@ -4108,7 +3949,10 @@ class App extends React.Component<AppProps, AppState> {
 
     this.appStateObserver.flush(prevState);
 
-    this.updateEmbeddables();
+    if (this.embedsValidationChanged) {
+      this.embedsValidationChanged = false;
+      this.scene.triggerUpdate();
+    }
     const elements = this.scene.getElementsIncludingDeleted();
     const elementsMap = this.scene.getElementsMapIncludingDeleted();
 
@@ -6870,6 +6714,9 @@ class App extends React.Component<AppProps, AppState> {
     gesture.initialScale = null;
   });
 
+  /** closes the text editor open at the moment */
+  private submitTextEditor: ReturnType<typeof textWysiwyg> | null = null;
+
   private handleTextWysiwyg(
     element: NonDeleted<ExcalidrawTextElement>,
     {
@@ -6908,7 +6755,7 @@ class App extends React.Component<AppProps, AppState> {
       ]);
     };
 
-    textWysiwyg({
+    const submitTextEditor = textWysiwyg({
       canvas: this.canvas,
       getViewportCoords: (x, y) => {
         const { x: viewportX, y: viewportY } = sceneCoordsToViewportCoords(
@@ -6930,6 +6777,9 @@ class App extends React.Component<AppProps, AppState> {
         }
       }),
       onSubmit: withBatchedUpdates(({ viaKeyboard, nextOriginalText }) => {
+        if (this.submitTextEditor === submitTextEditor) {
+          this.submitTextEditor = null;
+        }
         const isDeleted = !nextOriginalText.trim();
         updateElement(nextOriginalText, isDeleted);
 
@@ -6990,6 +6840,7 @@ class App extends React.Component<AppProps, AppState> {
       // if needed)
       autoSelect: !this.editorInterface.isTouchScreen,
     });
+    this.submitTextEditor = submitTextEditor;
     // deselect all other elements when inserting text
     this.deselectElements();
 

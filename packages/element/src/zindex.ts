@@ -184,11 +184,16 @@ export const moveArrowAboveBindable = (
     boundTextElement?.id,
     containerElement?.id,
   ].filter((id): id is NonDeletedExcalidrawElement["id"] => !!id);
-  const bindableIdx = elements.findIndex((el) => bindableIds.includes(el.id));
-  const arrowIdx = elements.findIndex((el) => el.id === arrow.id);
+  // the scene's own list, deleted elements included (`elements` may lack them):
+  // the reordered list replaces it, and what it lacks is gone from the scene
+  const sceneElements = scene.getElementsIncludingDeleted();
+  const bindableIdx = sceneElements.findIndex((el) =>
+    bindableIds.includes(el.id),
+  );
+  const arrowIdx = sceneElements.findIndex((el) => el.id === arrow.id);
 
   if (arrowIdx !== -1 && bindableIdx !== -1 && arrowIdx < bindableIdx) {
-    const updatedElements = Array.from(elements);
+    const updatedElements = Array.from(sceneElements);
     const arrow = updatedElements.splice(arrowIdx, 1)[0];
     updatedElements.splice(bindableIdx, 0, arrow);
 

@@ -187,6 +187,86 @@ describe("Test Linear Elements", () => {
     ]);
   });
 
+  it("should move midpoints with the element via the `moveMidPointsWithElement` option without storing it", () => {
+    const line = createThreePointerLinearElement("arrow");
+    const [origX, origY] = [line.x, line.y];
+    const origMidPoint = line.points[1];
+    const origEndPoint = line.points[2];
+
+    act(() => {
+      LinearElementEditor.movePoints(
+        line,
+        h.app.scene,
+        new Map([
+          [0, { point: pointFrom<LocalPoint>(10, 10) }],
+          [
+            2,
+            {
+              point: pointFrom<LocalPoint>(
+                origEndPoint[0] + 10,
+                origEndPoint[1] + 10,
+              ),
+            },
+          ],
+        ]),
+        undefined,
+        { moveMidPointsWithElement: true },
+      );
+    });
+
+    expect(line.x).toBe(origX + 10);
+    expect(line.y).toBe(origY + 10);
+    // local coords unchanged => the midpoint moved along with the element
+    expect(line.points[1]).toEqual(origMidPoint);
+    expect(line.points[2]).toEqual(origEndPoint);
+    expect(line).not.toHaveProperty("moveMidPointsWithElement");
+  });
+
+  it("keeps deleted elements when dragging an arrow endpoint raises the arrow above its target", () => {
+    const arrow = createTwoPointerLinearElement("arrow");
+    const deleted = API.createElement({
+      type: "text",
+      text: "A",
+      isDeleted: true,
+    });
+    const target = API.createElement({ type: "rectangle", x: 150, y: 0 });
+    API.setElements([arrow, deleted, target]);
+
+    drag(p2, pointFrom(160, 20));
+
+    expect(h.elements.map((element) => element.id)).toEqual([
+      deleted.id,
+      target.id,
+      arrow.id,
+    ]);
+    expect(h.app.scene.getElement(deleted.id)?.isDeleted).toBe(true);
+  });
+
+  it("keeps deleted elements when placing an arrow point raises the arrow above its target", () => {
+    const deleted = API.createElement({
+      type: "text",
+      text: "A",
+      isDeleted: true,
+    });
+    API.setElements([deleted]);
+
+    UI.clickTool("arrow");
+    mouse.clickAt(p1[0], p1[1]);
+    const arrow = h.state.multiElement!;
+
+    // (e.g. added by a collaborator in the meantime)
+    const target = API.createElement({ type: "rectangle", x: 150, y: 0 });
+    API.setElements([...h.elements, target]);
+
+    mouse.moveTo(160, 20);
+
+    expect(h.elements.map((element) => element.id)).toEqual([
+      deleted.id,
+      target.id,
+      arrow.id,
+    ]);
+  });
+
   it("should not drag line and add midpoint until dragged beyond a threshold", () => {
     createTwoPointerLinearElement("line");
     const line = h.elements[0] as ExcalidrawLinearElement;

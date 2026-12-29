@@ -403,7 +403,7 @@
     "selection": "Selection",
     "iframe": "IFrame",
     "emptyEmbeddablePlaceholder": "Empty Web-Embed",
-    "iframePlaceholder": "IFrame element"
+    "iframePlaceholder": "Content is not shown"
   },
   "headings": {
     "canvasActions": "Canvas actions",

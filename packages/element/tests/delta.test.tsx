@@ -1,12 +1,115 @@
+import { arrayToMap } from "@excalidraw/common";
 import { API } from "@excalidraw/excalidraw/tests/helpers/api";
 
 import type { ObservedAppState } from "@excalidraw/excalidraw/types";
 import type { LinearElementEditor } from "@excalidraw/element";
-import type { SceneElementsMap } from "@excalidraw/element/types";
+import type {
+  FractionalIndex,
+  SceneElementsMap,
+} from "@excalidraw/element/types";
 
 import { AppStateDelta, Delta, ElementsDelta } from "../src/delta";
+import {
+  orderByFractionalIndex,
+  syncInvalidIndices,
+  syncMovedIndices,
+} from "../src/fractionalIndex";
+import { newElementWith } from "../src/mutateElement";
 
 describe("ElementsDelta", () => {
+  describe("index collisions", () => {
+    const rectangle = (id: string, index: string, isDeleted = false) => ({
+      ...API.createElement({
+        type: "rectangle",
+        id,
+        index: index as FractionalIndex,
+      }),
+      isDeleted,
+    });
+    const reindex = (
+      elements: SceneElementsMap,
+      indices: Record<string, string>,
+    ): SceneElementsMap => {
+      const next = new Map(elements) as SceneElementsMap;
+      for (const [id, index] of Object.entries(indices)) {
+        next.set(
+          id,
+          newElementWith(elements.get(id)!, {
+            index: index as FractionalIndex,
+          }),
+        );
+      }
+      return ElementsDelta.calculate(elements, next).applyTo(elements)[0];
+    };
+    const indices = (elements: SceneElementsMap) =>
+      Array.from(elements.values(), ({ id, index }) => `${id}:${index}`);
+
+    it("doesn't change the elements it's given", () => {
+      // an element given the index of the next one
+      let elements = arrayToMap([
+        rectangle("a", "a1"),
+        rectangle("b", "a2"),
+      ]) as SceneElementsMap;
+      let next = reindex(elements, { a: "a2" });
+      expect(indices(elements)).toEqual(["a:a1", "b:a2"]);
+      expect(next.get("b")).toBe(elements.get("b"));
+
+      // an element and a deleted one given the index of a third
+      elements = arrayToMap([
+        rectangle("c", "a1"),
+        rectangle("a", "a2"),
+        rectangle("b", "a3", true),
+      ]) as SceneElementsMap;
+      next = reindex(elements, { a: "a1", b: "a1" });
+      expect(indices(elements)).toEqual(["c:a1", "a:a2", "b:a3"]);
+      expect(next.get("c")).toBe(elements.get("c"));
+      expect(Array.from(next.keys())).toEqual(["a", "b", "c"]);
+    });
+
+    it("restores every previous order when undoing several moves", () => {
+      const order = (elements: SceneElementsMap) =>
+        orderByFractionalIndex(Array.from(elements.values()))
+          .map(({ id }) => id)
+          .join("");
+
+      let elements = arrayToMap(
+        syncInvalidIndices(
+          ["a", "b", "c", "d", "e"].map((id) =>
+            API.createElement({ type: "rectangle", id }),
+          ),
+        ),
+      ) as SceneElementsMap;
+      const orders = [order(elements)];
+      const deltas: ElementsDelta[] = [];
+
+      for (const [moved, next] of [
+        ["c", "cabde"],
+        ["a", "cbdea"],
+        ["c", "bdeac"],
+      ]) {
+        const reordered = Array.from(elements.values(), (element) => ({
+          ...element,
+        })).sort((a, b) => next.indexOf(a.id) - next.indexOf(b.id));
+        const nextElements = arrayToMap(
+          syncMovedIndices(
+            reordered,
+            arrayToMap(reordered.filter(({ id }) => id === moved)),
+          ),
+        ) as SceneElementsMap;
+        deltas.push(ElementsDelta.calculate(elements, nextElements));
+        elements = nextElements;
+        orders.push(order(elements));
+      }
+      expect(orders).toEqual(["abcde", "cabde", "cbdea", "bdeac"]);
+
+      const undone = deltas.reverse().map((delta) => {
+        [elements] = delta.inverse().applyTo(elements);
+        return order(elements);
+      });
+      expect(undone).toEqual(["cbdea", "cabde", "abcde"]);
+    });
+  });
+
   describe("elements delta calculation", () => {
     it("should not throw when element gets removed but was already deleted", () => {
       const element = API.createElement({

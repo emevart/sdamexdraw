@@ -5,7 +5,10 @@ import {
   getFontString,
 } from "@excalidraw/common";
 
-import type { ExcalidrawProps } from "@excalidraw/excalidraw/types";
+import type {
+  EmbedsValidationStatus,
+  ExcalidrawProps,
+} from "@excalidraw/excalidraw/types";
 import type { MarkRequired } from "@excalidraw/common/utility-types";
 
 import { newTextElement } from "./newElement";
@@ -505,6 +508,30 @@ export const maybeParseEmbedSrc = (str: string): string => {
   }
 
   return str;
+};
+
+/** the `sandbox` attribute of an embed's frame */
+export const getEmbedSandbox = (
+  embedLink: Pick<IframeData, "sandbox" | "type"> | null,
+) =>
+  [
+    "allow-scripts",
+    embedLink?.sandbox?.allowSameOrigin && "allow-same-origin",
+    // players open the video on their site, and cast it
+    ...(embedLink?.type === "video"
+      ? ["allow-popups", "allow-popups-to-escape-sandbox", "allow-presentation"]
+      : ["allow-forms"]),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** whether the statuses say the element's current link may be shown */
+export const isEmbedLinkAllowed = (
+  element: Pick<ExcalidrawIframeLikeElement, "id" | "link">,
+  embedsValidationStatus: EmbedsValidationStatus | null | undefined,
+) => {
+  const status = embedsValidationStatus?.get(element.id);
+  return !!status?.allowed && status.link === element.link;
 };
 
 export const embeddableURLValidator = (

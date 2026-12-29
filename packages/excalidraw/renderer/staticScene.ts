@@ -5,7 +5,10 @@ import {
   THEME,
 } from "@excalidraw/common";
 import { isElementLink } from "@excalidraw/element";
-import { createPlaceholderEmbeddableLabel } from "@excalidraw/element";
+import {
+  createPlaceholderEmbeddableLabel,
+  isEmbedLinkAllowed,
+} from "@excalidraw/element";
 import { getBoundTextElement } from "@excalidraw/element";
 import {
   isEmbeddableElement,
@@ -585,10 +588,13 @@ const paintStaticScene = ({
 
           if (
             isIframeLikeElement(element) &&
+            // sdamex: an `iframe` element has no DOM frame, only this label
             (isExporting ||
-              (isEmbeddableElement(element) &&
-                renderConfig.embedsValidationStatus.get(element.id) !==
-                  true)) &&
+              !isEmbeddableElement(element) ||
+              !isEmbedLinkAllowed(
+                element,
+                renderConfig.embedsValidationStatus,
+              )) &&
             element.width &&
             element.height
           ) {

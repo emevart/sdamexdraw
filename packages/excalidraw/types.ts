@@ -1311,9 +1311,10 @@ export type Primitive =
 
 export type JSONValue = string | number | boolean | null | object;
 
+/** whether the link may be shown; says nothing about any other link */
 export type EmbedsValidationStatus = Map<
   ExcalidrawIframeLikeElement["id"],
-  boolean
+  { link: ExcalidrawElement["link"]; allowed: boolean }
 >;
 
 export type ElementsPendingErasure = Set<ExcalidrawElement["id"]>;

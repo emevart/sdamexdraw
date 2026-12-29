@@ -1,7 +1,12 @@
 import { pointFrom } from "@excalidraw/math";
 import { vi } from "vitest";
 
-import { DEFAULT_SIDEBAR, FONT_FAMILY, ROUNDNESS } from "@excalidraw/common";
+import {
+  DEFAULT_SIDEBAR,
+  FONT_FAMILY,
+  getLineHeight,
+  ROUNDNESS,
+} from "@excalidraw/common";
 
 import { newElementWith } from "@excalidraw/element";
 import * as sizeHelpers from "@excalidraw/element";
@@ -140,6 +145,49 @@ describe("restoreElements", () => {
       seed: expect.any(Number),
       versionNonce: expect.any(Number),
     });
+  });
+
+  it("should detect the line height of a text element that only has the legacy font prop", () => {
+    const textElement: any = API.createElement({
+      type: "text",
+      id: "id-text-legacy-font",
+    });
+
+    // a diagram old enough to carry `font` has none of the props that
+    // replaced it
+    delete textElement.fontSize;
+    delete textElement.fontFamily;
+    delete textElement.lineHeight;
+    textElement.font = "20px Virgil";
+    textElement.text = "hi";
+    textElement.height = 50;
+
+    const restoredText = restore.restoreElements(
+      [textElement],
+      null,
+    )[0] as ExcalidrawTextElement;
+
+    expect(restoredText.fontSize).toBe(20);
+    expect(restoredText.fontFamily).toBe(FONT_FAMILY.Virgil);
+    expect(restoredText.lineHeight).toBe(2.5);
+  });
+
+  it("should fall back to the font line height when it can't be detected", () => {
+    const textElement: any = API.createElement({
+      type: "text",
+      id: "id-text-unusable-height",
+    });
+
+    delete textElement.lineHeight;
+    textElement.text = "hi";
+    textElement.height = "unknown";
+
+    const restoredText = restore.restoreElements(
+      [textElement],
+      null,
+    )[0] as ExcalidrawTextElement;
+
+    expect(restoredText.lineHeight).toBe(getLineHeight(textElement.fontFamily));
   });
 
   it("should restore freedraw element correctly", () => {

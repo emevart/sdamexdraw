@@ -9,7 +9,7 @@ import { act, render, unmountComponent } from "../tests/test-utils";
 unmountComponent();
 
 const nextFrame = () =>
-  act(() => new Promise<void>((resolve) => requestAnimationFrame(resolve)));
+  act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
 
 /** Window listeners added since the call and not removed yet. */
 const trackWindowListeners = () => {

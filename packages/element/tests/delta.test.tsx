@@ -9,6 +9,11 @@ import type {
 } from "@excalidraw/element/types";
 
 import { AppStateDelta, Delta, ElementsDelta } from "../src/delta";
+import {
+  orderByFractionalIndex,
+  syncInvalidIndices,
+  syncMovedIndices,
+} from "../src/fractionalIndex";
 import { newElementWith } from "../src/mutateElement";
 
 describe("ElementsDelta", () => {
@@ -59,6 +64,49 @@ describe("ElementsDelta", () => {
       expect(indices(elements)).toEqual(["c:a1", "a:a2", "b:a3"]);
       expect(next.get("c")).toBe(elements.get("c"));
       expect(Array.from(next.keys())).toEqual(["a", "b", "c"]);
+    });
+
+    it("restores every previous order when undoing several moves", () => {
+      const order = (elements: SceneElementsMap) =>
+        orderByFractionalIndex(Array.from(elements.values()))
+          .map(({ id }) => id)
+          .join("");
+
+      let elements = arrayToMap(
+        syncInvalidIndices(
+          ["a", "b", "c", "d", "e"].map((id) =>
+            API.createElement({ type: "rectangle", id }),
+          ),
+        ),
+      ) as SceneElementsMap;
+      const orders = [order(elements)];
+      const deltas: ElementsDelta[] = [];
+
+      for (const [moved, next] of [
+        ["c", "cabde"],
+        ["a", "cbdea"],
+        ["c", "bdeac"],
+      ]) {
+        const reordered = Array.from(elements.values(), (element) => ({
+          ...element,
+        })).sort((a, b) => next.indexOf(a.id) - next.indexOf(b.id));
+        const nextElements = arrayToMap(
+          syncMovedIndices(
+            reordered,
+            arrayToMap(reordered.filter(({ id }) => id === moved)),
+          ),
+        ) as SceneElementsMap;
+        deltas.push(ElementsDelta.calculate(elements, nextElements));
+        elements = nextElements;
+        orders.push(order(elements));
+      }
+      expect(orders).toEqual(["abcde", "cabde", "cbdea", "bdeac"]);
+
+      const undone = deltas.reverse().map((delta) => {
+        [elements] = delta.inverse().applyTo(elements);
+        return order(elements);
+      });
+      expect(undone).toEqual(["cbdea", "cabde", "abcde"]);
     });
   });
 

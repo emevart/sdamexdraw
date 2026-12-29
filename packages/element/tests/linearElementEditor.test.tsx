@@ -187,6 +187,41 @@ describe("Test Linear Elements", () => {
     ]);
   });
 
+  it("should move midpoints with the element via the `moveMidPointsWithElement` option without storing it", () => {
+    const line = createThreePointerLinearElement("arrow");
+    const [origX, origY] = [line.x, line.y];
+    const origMidPoint = line.points[1];
+    const origEndPoint = line.points[2];
+
+    act(() => {
+      LinearElementEditor.movePoints(
+        line,
+        h.app.scene,
+        new Map([
+          [0, { point: pointFrom<LocalPoint>(10, 10) }],
+          [
+            2,
+            {
+              point: pointFrom<LocalPoint>(
+                origEndPoint[0] + 10,
+                origEndPoint[1] + 10,
+              ),
+            },
+          ],
+        ]),
+        undefined,
+        { moveMidPointsWithElement: true },
+      );
+    });
+
+    expect(line.x).toBe(origX + 10);
+    expect(line.y).toBe(origY + 10);
+    // local coords unchanged => the midpoint moved along with the element
+    expect(line.points[1]).toEqual(origMidPoint);
+    expect(line.points[2]).toEqual(origEndPoint);
+    expect(line).not.toHaveProperty("moveMidPointsWithElement");
+  });
+
   it("keeps deleted elements when dragging an arrow endpoint raises the arrow above its target", () => {
     const arrow = createTwoPointerLinearElement("arrow");
     const deleted = API.createElement({

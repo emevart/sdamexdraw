@@ -405,9 +405,9 @@ export class LinearElementEditor {
       {
         startBinding: updates?.startBinding,
         endBinding: updates?.endBinding,
-        moveMidPointsWithElement: updates?.moveMidPointsWithElement,
       },
       {
+        moveMidPointsWithElement: !!updates?.moveMidPointsWithElement,
         isBindingEnabled: app.state.isBindingEnabled,
         isMidpointSnappingEnabled:
           app.state.isMidpointSnappingEnabled &&
@@ -634,9 +634,9 @@ export class LinearElementEditor {
       {
         startBinding: updates?.startBinding,
         endBinding: updates?.endBinding,
-        moveMidPointsWithElement: updates?.moveMidPointsWithElement,
       },
       {
+        moveMidPointsWithElement: !!updates?.moveMidPointsWithElement,
         isBindingEnabled: app.state.isBindingEnabled,
         isMidpointSnappingEnabled:
           app.state.isMidpointSnappingEnabled &&
@@ -1641,9 +1641,10 @@ export class LinearElementEditor {
     otherUpdates?: {
       startBinding?: FixedPointBinding | null;
       endBinding?: FixedPointBinding | null;
-      moveMidPointsWithElement?: boolean | null;
     },
     options?: {
+      // not an element's property: must not reach `otherUpdates`
+      moveMidPointsWithElement?: boolean;
       isBindingEnabled?: boolean;
       isMidpointSnappingEnabled?: boolean;
     },
@@ -1692,7 +1693,7 @@ export class LinearElementEditor {
           const current = pointUpdates.get(idx)?.point ?? p;
 
           if (
-            otherUpdates?.moveMidPointsWithElement &&
+            options?.moveMidPointsWithElement &&
             idx !== 0 &&
             idx !== points.length - 1 &&
             !pointUpdates.has(idx)

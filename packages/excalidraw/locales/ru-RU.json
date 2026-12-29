@@ -403,7 +403,7 @@
     "selection": "Выделение",
     "iframe": "IFrame",
     "emptyEmbeddablePlaceholder": "Пустая встроенная страница",
-    "iframePlaceholder": "Элемент IFrame"
+    "iframePlaceholder": "Содержимое не показывается"
   },
   "headings": {
     "canvasActions": "Операции холста",

@@ -25,6 +25,7 @@ import { getTextInlineHooks } from "@excalidraw/element";
 import { shouldInvertImageInDarkTheme } from "@excalidraw/element";
 import {
   isArrowElement,
+  isIframeElement,
   isIframeLikeElement,
   isInitializedImageElement,
   isTextElement,
@@ -223,6 +224,11 @@ const renderElementToSvg = (
         label.y + offset.y - element.y,
         renderConfig,
       );
+
+      // sdamex: only the placeholder for `iframe` elements, as on the canvas
+      if (isIframeElement(element)) {
+        break;
+      }
 
       // render embeddable element + iframe
       const embeddableNode = roughSVGDrawWithPrecision(

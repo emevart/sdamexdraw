@@ -585,10 +585,10 @@ const paintStaticScene = ({
 
           if (
             isIframeLikeElement(element) &&
+            // sdamex: an `iframe` element has no DOM frame, only this label
             (isExporting ||
-              (isEmbeddableElement(element) &&
-                renderConfig.embedsValidationStatus.get(element.id) !==
-                  true)) &&
+              !isEmbeddableElement(element) ||
+              renderConfig.embedsValidationStatus.get(element.id) !== true) &&
             element.width &&
             element.height
           ) {
